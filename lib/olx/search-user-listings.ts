@@ -11,10 +11,10 @@ import { paginationForProfile } from "@/lib/profile/pagination";
  * Javni search API, particionisan preko cjenovnih pragova (po profilu).
  * Zamjena za stari desc+asc pristup, koji je bio ograničen na ~20.000
  * oglasa po nalogu (Elasticsearch max_result_window = 10.000 po smjeru).
- * https://olx.ba/api/search?user_id=…&price_from=…&price_to=…&per_page=…
+ * https://api.olx.ba/search?user_id=…&price_from=…&price_to=…&per_page=…
  */
 
-const SEARCH_BASE = "https://olx.ba/api/search";
+const SEARCH_BASE = "https://api.olx.ba/search";
 
 export type OlxSearchListing = {
   id: number;

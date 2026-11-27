@@ -14,7 +14,7 @@ import type { Database } from "@/types/database";
 
 type Admin = SupabaseClient<Database>;
 
-const SEARCH_BASE = "https://olx.ba/api/search";
+const SEARCH_BASE = "https://api.olx.ba/search";
 const UPSERT_BATCH = 500;
 /** Anti-detekcija: bez fiksnog razmaka — jitter umjesto konstantnih 120 ms. */
 const DELAY_MIN_MS = 90;
