@@ -8,7 +8,7 @@ import {
   type PriceRange,
 } from "@/lib/olx/price-buckets";
 import { generateBrowserIdentity } from "@/lib/profile/browser-identity";
-import { paginationForRun } from "@/lib/profile/pagination";
+import { ES_WINDOW } from "@/lib/profile/pagination";
 import { loadCompetitorSellers } from "@/lib/pricing/competitor/sellers";
 import type { Database } from "@/types/database";
 
@@ -16,9 +16,14 @@ type Admin = SupabaseClient<Database>;
 
 const SEARCH_BASE = "https://api.olx.ba/search";
 const UPSERT_BATCH = 500;
-/** Anti-detekcija: bez fiksnog razmaka — jitter umjesto konstantnih 120 ms. */
-const DELAY_MIN_MS = 90;
-const DELAY_MAX_MS = 180;
+/** Fiksno 1000: manje poziva po shopu. maxPage drži upit unutar ES prozora od 10.000. */
+const PER_PAGE = 1000;
+const MAX_PAGE = ES_WINDOW / PER_PAGE;
+const DELAY_MIN_MS = 400;
+const DELAY_MAX_MS = 800;
+const RETRY_BASE_MS = 2000;
+const RETRY_MAX_ATTEMPTS = 5;
+const RETRY_CAP_MS = 60_000;
 
 /** @deprecated Koristi DEFAULT_PRICE_BUCKETS iz lib/olx/price-buckets.ts. Ostaje radi kompatibilnosti postojećeg re-exporta. */
 export const PRICE_BUCKETS = DEFAULT_PRICE_BUCKETS;
@@ -61,12 +66,25 @@ async function fetchSearchPage(params: {
     qs.set("price_to", String(params.range.to));
   }
 
-  const res = await fetch(`${SEARCH_BASE}?${qs}`, { headers: params.headers });
+  const url = `${SEARCH_BASE}?${qs}`;
+  const label =
+    `user=${params.userId} price=${params.range.from}-${params.range.to ?? "+"} page=${params.page}`;
 
-  if (!res.ok) {
+  let res: Response | null = null;
+  for (let attempt = 1; attempt <= RETRY_MAX_ATTEMPTS; attempt++) {
+    res = await fetch(url, { headers: params.headers });
+    if (res.status !== 429) break;
+    if (attempt === RETRY_MAX_ATTEMPTS) break;
+    const waitMs = retryWaitMs(attempt, res);
+    console.warn(
+      `OLX search HTTP 429 ${label} — čekam ${Math.round(waitMs / 1000)}s, pokušaj ${attempt}/${RETRY_MAX_ATTEMPTS}`,
+    );
+    await sleep(waitMs);
+  }
+
+  if (!res || !res.ok) {
     throw new Error(
-      `OLX search HTTP ${res.status} user=${params.userId} ` +
-        `price=${params.range.from}-${params.range.to ?? "+"} page=${params.page}`,
+      `OLX search HTTP ${res?.status ?? "?"} ${label}`,
     );
   }
 
@@ -133,9 +151,19 @@ function buildRunHeaders(seed: string): Record<string, string> {
   return headers;
 }
 
+function retryWaitMs(attempt: number, res: Response): number {
+  const headerSec = Number(res.headers.get("retry-after"));
+  const fromHeader =
+    Number.isFinite(headerSec) && headerSec >= 0 ? headerSec * 1000 : 0;
+  const backoff = Math.round(
+    RETRY_BASE_MS * 2 ** (attempt - 1) * (0.65 + Math.random() * 0.7),
+  );
+  return Math.min(RETRY_CAP_MS, Math.max(backoff, fromHeader));
+}
+
 /**
- * TRUNCATE + re-fetch all competitor listings via price buckets.
- * Shared across all mode-2 profiles in one refresh cycle.
+ * Re-fetch competitor listings via price buckets.
+ * Stare redove shopa briše tek kad taj shop prođe bez greške.
  */
 export async function syncCompetitorListings(
   admin: Admin,
@@ -155,22 +183,7 @@ export async function syncCompetitorListings(
     return result;
   }
 
-  // Brisanje svih redova (PostgREST nema TRUNCATE; filter pokriva sve ID-eve)
-  const { error: truncError } = await admin
-    .from("competitor_listings")
-    .delete()
-    .gte("olx_listing_id", 0);
-
-  if (truncError) {
-    throw new Error(
-      `Brisanje competitor_listings nije uspjelo: ${truncError.message}`,
-    );
-  }
-
   const fetchedAt = new Date().toISOString();
-  // Anti-detekcija: per_page i browser identitet se biraju jednom po run-u
-  // (ovo je globalan job, nije vezan za jedan profil).
-  const { perPage, maxPage } = paginationForRun();
   const headers = buildRunHeaders(`competitor-run:${fetchedAt}`);
 
   for (const seller of sellers) {
@@ -178,11 +191,12 @@ export async function syncCompetitorListings(
       `Sync competitor ${seller.name} (user_id=${seller.olx_user_id})…`,
     );
     const byId = new Map<number, SearchAd>();
+    let sellerFailed = false;
 
     for (const range of DEFAULT_PRICE_BUCKETS) {
       try {
         await fetchPriceBucket(range, byId, {
-          maxPage,
+          maxPage: MAX_PAGE,
           delay: () => sleep(randomDelayMs(DELAY_MIN_MS, DELAY_MAX_MS)),
           getId: (ad) => ad.id,
           fetchPage: async (r, page) => {
@@ -190,7 +204,7 @@ export async function syncCompetitorListings(
               userId: seller.olx_user_id,
               range: r,
               page,
-              perPage,
+              perPage: PER_PAGE,
               headers,
             });
             return { items: ads, total, lastPage };
@@ -212,6 +226,8 @@ export async function syncCompetitorListings(
         const msg = err instanceof Error ? err.message : String(err);
         result.errors.push(`${seller.name} ${range.from}-${range.to}: ${msg}`);
         console.error(msg);
+        sellerFailed = true;
+        break;
       }
     }
 
@@ -238,6 +254,26 @@ export async function syncCompetitorListings(
     }
 
     console.log(`  ${seller.name}: upserted ${byId.size} listings`);
+
+    if (sellerFailed) {
+      console.log(
+        `  ${seller.name}: nepotpun sync, stari oglasi ostaju.`,
+      );
+      continue;
+    }
+
+    const { count: removed, error: pruneError } = await admin
+      .from("competitor_listings")
+      .delete({ count: "exact" })
+      .eq("seller_user_id", seller.olx_user_id)
+      .lt("fetched_at", fetchedAt);
+
+    if (pruneError) {
+      throw new Error(
+        `Brisanje starih oglasa (${seller.name}) nije uspjelo: ${pruneError.message}`,
+      );
+    }
+    console.log(`  ${seller.name}: uklonjeno ${removed ?? 0} starih oglasa.`);
   }
 
   return result;
