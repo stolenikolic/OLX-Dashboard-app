@@ -25,7 +25,7 @@ import {
   resolveProductListingPrice,
 } from "@/lib/pricing/context";
 import type { PriceMode } from "@/lib/pricing";
-import type { OlxClient } from "@/lib/olx/client";
+import { OlxApiError, type OlxClient } from "@/lib/olx/client";
 import type { Database, Json } from "@/types/database";
 
 type Admin = SupabaseClient<Database>;
@@ -86,6 +86,9 @@ const DEFAULT_BATCH_SIZE = 3000;
 
 /** Ispod GHA timeouta (90 min), da finishJobRun uvijek stigne da se izvrši. */
 const DEFAULT_TIME_BUDGET_MS = 55 * 60 * 1000;
+
+/** Jedan 403 je završen oglas. Ovoliko uzastopnih znači da nalog ne može da mijenja ništa. */
+const CONSECUTIVE_403_LIMIT = 15;
 
 function resolveEnvNumber(name: string, fallback: number): number {
   const raw = process.env[name];
@@ -239,6 +242,7 @@ export async function runRefreshPricesWorker(
   }
 
   const jobRunId = options.jobRunId;
+  let consecutive403 = 0;
 
   console.log(
     `Osvježavanje cijena (${priceMode}): ${listings.length} oglasa` +
@@ -348,6 +352,7 @@ export async function runRefreshPricesWorker(
         .eq("id", listing.id);
 
       result.updated++;
+      consecutive403 = 0;
       console.log(
         `Ažurirano OLX #${listing.olx_listing_id}: ${currentPrice ?? "?"} → ${newPrice} KM` +
           ` (target=${pricing.target}, floor=${pricing.floor}, comp=${competitorMin?.price ?? "—"})`,
@@ -357,14 +362,23 @@ export async function runRefreshPricesWorker(
         await sleep(randomDelayMs(delayMinMs, delayMaxMs));
       }
     } catch (err) {
-      if (isAuthFailure(err)) {
+      const forbidden = err instanceof OlxApiError && err.status === 403;
+      if (forbidden) {
+        consecutive403++;
+      } else if (isAuthFailure(err)) {
         await handleOlxAuthFailure(admin, profile.id, profile.name, err);
         throw err;
+      } else {
+        consecutive403 = 0;
       }
+
       const message = err instanceof Error ? err.message : String(err);
       result.failed++;
       result.errors.push(`#${listing.olx_listing_id}: ${message}`);
-      console.error(`Greška OLX #${listing.olx_listing_id}: ${message}`);
+      console.error(
+        `Greška OLX #${listing.olx_listing_id}: ${message}` +
+          (forbidden ? ` (${consecutive403}/${CONSECUTIVE_403_LIMIT})` : ""),
+      );
 
       if (jobRunId) {
         await appendJobLog(admin, jobRunId, {
@@ -387,6 +401,14 @@ export async function runRefreshPricesWorker(
           updated_at: new Date().toISOString(),
         })
         .eq("id", listing.id);
+
+      if (forbidden && consecutive403 >= CONSECUTIVE_403_LIMIT) {
+        console.error(
+          `${CONSECUTIVE_403_LIMIT} uzastopnih 403 — prekidam osvježavanje i suspendujem profil.`,
+        );
+        await handleOlxAuthFailure(admin, profile.id, profile.name, err);
+        throw err;
+      }
     }
   }
 
