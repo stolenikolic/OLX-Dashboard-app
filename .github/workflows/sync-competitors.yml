@@ -1,0 +1,32 @@
+# =============================================================================
+# Sync Competitors — skida cijene konkurencije u competitor_listings.
+# Neovisno od refresh-prices. Otprilike svakih 10 dana: 1., 10. i 20. u mjesecu
+# u 03:00 UTC (04:00 po lokalnom vremenu). Refresh samo čita zadnji snapshot.
+# =============================================================================
+name: sync-competitors
+
+on:
+  schedule:
+    - cron: "0 3 1,10,20 * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: sync-competitors
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - name: Sync competitor listings
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run job:sync-competitor-listings

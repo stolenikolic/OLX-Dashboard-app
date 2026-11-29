@@ -277,8 +277,9 @@ export async function runRefreshPricesWorker(
       continue;
     }
 
+    const title = listing.products.title;
+
     try {
-      const title = listing.products.title;
       const olxCategoryId =
         listing.products.categories?.olx_category_id != null
           ? Number(listing.products.categories.olx_category_id)
@@ -324,7 +325,7 @@ export async function runRefreshPricesWorker(
 
       if (dryRun) {
         console.log(
-          `[dry-run] OLX #${listing.olx_listing_id} "${title}": ` +
+          `[dry-run] "${title}": ` +
             `${currentPrice ?? "?"} → ${newPrice} KM ` +
             `(target=${pricing.target}, floor=${pricing.floor}, ` +
             `comp=${competitorMin?.price ?? "—"}, floorApplied=${pricing.floorApplied})`,
@@ -354,7 +355,7 @@ export async function runRefreshPricesWorker(
       result.updated++;
       consecutive403 = 0;
       console.log(
-        `Ažurirano OLX #${listing.olx_listing_id}: ${currentPrice ?? "?"} → ${newPrice} KM` +
+        `Ažurirano "${title}": ${currentPrice ?? "?"} → ${newPrice} KM` +
           ` (target=${pricing.target}, floor=${pricing.floor}, comp=${competitorMin?.price ?? "—"})`,
       );
 
@@ -374,9 +375,9 @@ export async function runRefreshPricesWorker(
 
       const message = err instanceof Error ? err.message : String(err);
       result.failed++;
-      result.errors.push(`#${listing.olx_listing_id}: ${message}`);
+      result.errors.push(`${title}: ${message}`);
       console.error(
-        `Greška OLX #${listing.olx_listing_id}: ${message}` +
+        `Greška "${title}": ${message}` +
           (forbidden ? ` (${consecutive403}/${CONSECUTIVE_403_LIMIT})` : ""),
       );
 
