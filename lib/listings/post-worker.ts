@@ -41,6 +41,7 @@ import {
   isJobCancelRequested,
   startJobRun,
 } from "@/lib/workers/job-log";
+import { isShutdownRequested } from "@/lib/workers/shutdown";
 import {
   formatOlxError,
   olxErrorDetails,
@@ -260,7 +261,10 @@ export async function runPostListingsWorker(
   for (const category of categories) {
     if (remaining <= 0) break;
 
-    if (jobRunId && (await isJobCancelRequested(admin, jobRunId))) {
+    if (
+      isShutdownRequested() ||
+      (jobRunId && (await isJobCancelRequested(admin, jobRunId)))
+    ) {
       result.cancelled = true;
       await logItem(admin, jobRunId, "warn", "Zaustavljeno (cancel).");
       break;
@@ -309,7 +313,10 @@ export async function runPostListingsWorker(
     for (const productId of candidateIds) {
       if (remaining <= 0) break;
 
-      if (jobRunId && (await isJobCancelRequested(admin, jobRunId))) {
+      if (
+        isShutdownRequested() ||
+        (jobRunId && (await isJobCancelRequested(admin, jobRunId)))
+      ) {
         result.cancelled = true;
         await logItem(admin, jobRunId, "warn", "Zaustavljeno (cancel).");
         break;

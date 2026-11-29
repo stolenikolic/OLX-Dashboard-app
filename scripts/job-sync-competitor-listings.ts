@@ -20,8 +20,9 @@ async function main() {
       `Selleri=${stats.sellers}; fetch=${stats.fetched}; upsert=${stats.upserted}; ` +
       `split=${stats.bucketsSplit}; greške=${stats.errors.length}.`;
 
-    const status =
-      stats.errors.length > 0 && stats.upserted === 0
+    const status = stats.cancelled
+      ? "cancelled"
+      : stats.errors.length > 0 && stats.upserted === 0
         ? "failed"
         : stats.errors.length > 0
           ? "partial"
@@ -36,8 +37,10 @@ async function main() {
     });
 
     await appendJobLog(admin, jobRunId, {
-      level: stats.errors.length > 0 ? "warn" : "info",
-      message: "sync_competitors završen",
+      level: stats.cancelled || stats.errors.length > 0 ? "warn" : "info",
+      message: stats.cancelled
+        ? "sync_competitors prekinut"
+        : "sync_competitors završen",
       context: { ...stats, durationMs } as unknown as Json,
     });
 

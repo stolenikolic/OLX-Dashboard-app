@@ -43,4 +43,4 @@ jobs:
           ALLOW_PAID: ${{ github.event.inputs.allow_paid }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: npm run job:manual-action
+        run: bash scripts/run-cancellable.sh npm run job:manual-action

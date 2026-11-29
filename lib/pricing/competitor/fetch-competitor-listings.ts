@@ -10,6 +10,7 @@ import {
 import { generateBrowserIdentity } from "@/lib/profile/browser-identity";
 import { ES_WINDOW } from "@/lib/profile/pagination";
 import { loadCompetitorSellers } from "@/lib/pricing/competitor/sellers";
+import { isShutdownRequested } from "@/lib/workers/shutdown";
 import type { Database } from "@/types/database";
 
 type Admin = SupabaseClient<Database>;
@@ -42,6 +43,7 @@ export type SyncCompetitorsResult = {
   upserted: number;
   bucketsSplit: number;
   errors: string[];
+  cancelled: boolean;
 };
 
 async function fetchSearchPage(params: {
@@ -176,6 +178,7 @@ export async function syncCompetitorListings(
     upserted: 0,
     bucketsSplit: 0,
     errors: [],
+    cancelled: false,
   };
 
   if (sellers.length === 0) {
@@ -187,6 +190,12 @@ export async function syncCompetitorListings(
   const headers = buildRunHeaders(`competitor-run:${fetchedAt}`);
 
   for (const seller of sellers) {
+    if (isShutdownRequested()) {
+      result.cancelled = true;
+      console.error("Sync konkurenata prekinut (cancel workflow).");
+      break;
+    }
+
     console.log(
       `Sync competitor ${seller.name} (user_id=${seller.olx_user_id})…`,
     );
@@ -194,6 +203,13 @@ export async function syncCompetitorListings(
     let sellerFailed = false;
 
     for (const range of DEFAULT_PRICE_BUCKETS) {
+      if (isShutdownRequested()) {
+        result.cancelled = true;
+        sellerFailed = true;
+        console.error("Sync konkurenata prekinut (cancel workflow).");
+        break;
+      }
+
       try {
         await fetchPriceBucket(range, byId, {
           maxPage: MAX_PAGE,

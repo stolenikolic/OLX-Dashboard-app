@@ -29,6 +29,7 @@ import {
   loadProfileForWorker,
 } from "@/lib/workers/profile";
 import { appendJobLog, finishJobRun, startJobRun } from "@/lib/workers/job-log";
+import { isShutdownRequested } from "@/lib/workers/shutdown";
 import type { Database, Json } from "@/types/database";
 
 type Admin = SupabaseClient<Database>;
@@ -471,6 +472,10 @@ export async function runRefreshListingsWorker(
   let usedThisRun = 0;
   let consecutiveAuthFailures = 0;
   for (const s of scored) {
+    if (isShutdownRequested()) {
+      console.error("Obnova oglasa prekinuta (cancel workflow).");
+      break;
+    }
     if (usedThisRun >= dailyCap) break;
     if (limits.free_count + usedThisRun >= limits.free_limit) {
       console.log("Hard-stop: free_limit dostignut.");

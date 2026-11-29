@@ -15,6 +15,7 @@ import {
   loadProfileForWorker,
 } from "@/lib/workers/profile";
 import { appendJobLog, finishJobRun, startJobRun } from "@/lib/workers/job-log";
+import { isShutdownRequested } from "@/lib/workers/shutdown";
 import type { OlxClient } from "@/lib/olx/client";
 import type { Database, Json } from "@/types/database";
 
@@ -184,6 +185,10 @@ export async function runStockSyncWorker(
   );
 
   for (const listing of toHide) {
+    if (isShutdownRequested()) {
+      console.error("Stock sync prekinut (cancel workflow).");
+      break;
+    }
     if (maxActions != null && actionsDone >= maxActions) break;
 
     try {
@@ -237,6 +242,10 @@ export async function runStockSyncWorker(
   }
 
   for (const listing of toUnhide) {
+    if (isShutdownRequested()) {
+      console.error("Stock sync prekinut (cancel workflow).");
+      break;
+    }
     if (maxActions != null && actionsDone >= maxActions) break;
 
     try {

@@ -51,7 +51,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ONLY_PROFILE_ID: ${{ github.event.inputs.profile_id }}
-        run: npm run job:list-due-post-profiles
+        run: bash scripts/run-cancellable.sh npm run job:list-due-post-profiles
 
   post:
     needs: prepare
@@ -79,7 +79,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            npm run job:post-listings -- --dry-run
+            bash scripts/run-cancellable.sh npm run job:post-listings -- --dry-run
           else
-            npm run job:post-listings
+            bash scripts/run-cancellable.sh npm run job:post-listings
           fi

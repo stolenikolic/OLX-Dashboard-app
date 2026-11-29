@@ -45,7 +45,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ONLY_PROFILE_ID: ${{ github.event.inputs.profile_id }}
           FORCE: ${{ github.event.inputs.force }}
-        run: npm run job:list-price-due-profiles
+        run: bash scripts/run-cancellable.sh npm run job:list-price-due-profiles
 
   refresh:
     needs: prepare
@@ -75,7 +75,7 @@ jobs:
           REFRESH_PRICES_TIME_BUDGET_MS: ${{ secrets.REFRESH_PRICES_TIME_BUDGET_MS || '3300000' }}
         run: |
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            npm run job:refresh-prices -- --dry-run
+            bash scripts/run-cancellable.sh npm run job:refresh-prices -- --dry-run
           else
-            npm run job:refresh-prices
+            bash scripts/run-cancellable.sh npm run job:refresh-prices
           fi

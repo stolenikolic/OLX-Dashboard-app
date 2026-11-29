@@ -15,6 +15,7 @@ import {
   loadProfileForWorker,
 } from "@/lib/workers/profile";
 import { appendJobLog, finishJobRun, startJobRun } from "@/lib/workers/job-log";
+import { isShutdownRequested } from "@/lib/workers/shutdown";
 import {
   buildCompetitorIndex,
   findCompetitorMin,
@@ -65,6 +66,7 @@ export type RefreshPricesResult = {
   /** Oglasi koji nisu stigli u ovaj run — signal da pass nije završen. */
   remaining: number;
   errors: string[];
+  cancelled: boolean;
 };
 
 function resolveMaxUpdates(explicit?: number): number | null {
@@ -206,6 +208,7 @@ export async function runRefreshPricesWorker(
     failed: 0,
     remaining: 0,
     errors: [],
+    cancelled: false,
   };
 
   const batchSize = resolveEnvNumber(
@@ -251,6 +254,12 @@ export async function runRefreshPricesWorker(
   );
 
   for (const listing of listings) {
+    if (isShutdownRequested()) {
+      result.cancelled = true;
+      console.error("Osvježavanje cijena prekinuto (cancel workflow).");
+      break;
+    }
+
     if (maxUpdates != null && result.updated >= maxUpdates) break;
 
     if (Date.now() >= deadline) {
@@ -442,6 +451,7 @@ export async function runRefreshPricesJob(
         failed: 0,
         remaining: 0,
         errors: [],
+        cancelled: false,
       };
     }
     throw err;
@@ -464,8 +474,9 @@ export async function runRefreshPricesJob(
       `Skenirano=${stats.scanned}; ažurirano=${stats.updated}; isto=${stats.unchanged}; ` +
       `preskočeno=${stats.skipped}; greške=${stats.failed}; ostalo=${stats.remaining}.`;
 
-    const status =
-      stats.failed > 0 && stats.updated === 0
+    const status = stats.cancelled
+      ? "cancelled"
+      : stats.failed > 0 && stats.updated === 0
         ? "failed"
         : stats.failed > 0
           ? "partial"
@@ -479,20 +490,26 @@ export async function runRefreshPricesJob(
       summary,
     });
 
-    if (status === "success" || status === "partial") {
+    if (status === "success" || status === "partial" || status === "cancelled") {
       // Nedovršen pass se vraća već sutra, umjesto da čeka cijeli interval.
+      // Cancel isto ide na sutra: next_run_at je već u prošlosti, pa bi
+      // scheduler inače pokrenuo isti job opet za pola sata.
       await scheduleNextRun(
         admin,
         profile,
         "refresh_prices",
         undefined,
-        stats.remaining > 0 ? { overrideIntervalDays: 1 } : undefined,
+        stats.remaining > 0 || stats.cancelled
+          ? { overrideIntervalDays: 1 }
+          : undefined,
       );
     }
 
     await appendJobLog(admin, jobRunId, {
-      level: stats.failed > 0 ? "warn" : "info",
-      message: "refresh_prices završen",
+      level: stats.cancelled || stats.failed > 0 ? "warn" : "info",
+      message: stats.cancelled
+        ? "refresh_prices prekinut"
+        : "refresh_prices završen",
       context: { ...stats, durationMs } as unknown as Json,
     });
 

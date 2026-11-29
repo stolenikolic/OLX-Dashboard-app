@@ -34,4 +34,4 @@ jobs:
           FEED_AUTH_MODE: ${{ secrets.FEED_AUTH_MODE }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: npm run job:sync-feed
+        run: bash scripts/run-cancellable.sh npm run job:sync-feed
