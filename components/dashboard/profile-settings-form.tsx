@@ -279,7 +279,7 @@ export function ProfileSettingsForm({ profile }: { profile: Profile }) {
           >
             <option value="original">Originalne cijene (formula + doplata)</option>
             <option value="competitor_minus_1">
-              Cijena minus 1 (Suboticani − 1 KM, min. 8% marža)
+              Cijena minus 1 (Suboticani − 1 KM, min. 10% marža)
             </option>
           </select>
         </label>

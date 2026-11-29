@@ -39,7 +39,7 @@ export type PriceCalculationInput = {
   product: ProductPricing;
   profile: ProfilePricing;
   global: GlobalPricing;
-  /** Oduzima se od marži prije računanja (npr. 0.02 za 8% umjesto 10%). */
+  /** Oduzima se od marži prije računanja (npr. 0.02 za 10% umjesto 12%). */
   marginDrop?: number;
   /** Default true — primjenjuje random ±% iz global postavki. */
   applyVariance?: boolean;

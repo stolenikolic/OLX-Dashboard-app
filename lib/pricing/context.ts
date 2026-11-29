@@ -168,8 +168,8 @@ export async function loadProductForPricing(
         import_flag: cat.import_flag,
       }
     : {
-        marza_huf: 1.1,
-        marza_bih: 1.1,
+        marza_huf: 1.12,
+        marza_bih: 1.12,
         import_flag: false,
       };
 

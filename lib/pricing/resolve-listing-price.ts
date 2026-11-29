@@ -30,7 +30,7 @@ export type ResolveListingPriceInput = {
 
 export type ResolveListingPriceResult = {
   finalPrice: number;
-  /** Formula 10% + cheap surcharge (prije varijanse). */
+  /** Formula 12% + cheap surcharge (prije varijanse). */
   target: number;
   /** Formula (marža−drop) + cheap surcharge (prije varijanse). */
   floor: number;
