@@ -1,5 +1,5 @@
 # =============================================================================
-# Sync Messages — nepročitane konverzacije i one kojima u bazi fale poruke.
+# Sync Messages — cijela istorija jednom, zatim svaka poruka koje nema u bazi.
 # =============================================================================
 name: sync-messages
 

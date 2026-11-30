@@ -153,6 +153,8 @@ export type Database = {
           saved: boolean
           archived: boolean
           messages_synced_at: string | null
+          messages_history_complete: boolean
+          messages_backfill_page: number
           synced_at: string
           created_at: string
         }
@@ -174,6 +176,8 @@ export type Database = {
           saved?: boolean
           archived?: boolean
           messages_synced_at?: string | null
+          messages_history_complete?: boolean
+          messages_backfill_page?: number
           synced_at?: string
           created_at?: string
         }
@@ -195,6 +199,8 @@ export type Database = {
           saved?: boolean
           archived?: boolean
           messages_synced_at?: string | null
+          messages_history_complete?: boolean
+          messages_backfill_page?: number
           synced_at?: string
           created_at?: string
         }
