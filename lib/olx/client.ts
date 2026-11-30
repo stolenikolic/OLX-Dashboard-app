@@ -25,8 +25,6 @@ import type {
 
 const DEFAULT_BASE_URL = "https://api.olx.ba";
 const DEFAULT_DEVICE_NAME = "api_integration";
-/** Web (non-api) OLX host — chat/conversations endpointi žive ovdje. */
-const WEB_BASE_URL = "https://olx.ba";
 
 export class OlxApiError extends Error {
   status: number;
@@ -161,15 +159,6 @@ export class OlxClient {
     return headers;
   }
 
-  /** baseHeaders() + Origin/Referer — za olx.ba web endpointe (chat/conversations). */
-  protected webHeaders(): Record<string, string> {
-    return {
-      ...this.baseHeaders(),
-      Origin: WEB_BASE_URL,
-      Referer: `${WEB_BASE_URL}/`,
-    };
-  }
-
   protected async getDispatcher(): Promise<unknown> {
     if (!this.proxyUrl) return undefined;
     if (this.dispatcher) return this.dispatcher;
@@ -210,12 +199,11 @@ export class OlxClient {
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const url = path.startsWith("http") ? path : `${this.baseUrl}${path}`;
     const dispatcher = await this.getDispatcher();
-    const isWebEndpoint = url.startsWith(WEB_BASE_URL);
 
     const requestInit: RequestInitWithDispatcher = {
       ...init,
       headers: {
-        ...(isWebEndpoint ? this.webHeaders() : this.baseHeaders()),
+        ...this.baseHeaders(),
         ...(init.headers ?? {}),
       },
     };
@@ -505,12 +493,12 @@ export class OlxClient {
     );
   }
 
-  /** Web API conversations inbox (same Bearer token as api.olx.ba). */
+  /** Conversations inbox. */
   async getConversations(
     page = 1,
   ): Promise<{ data: OlxConversation[] }> {
     return this.request<{ data: OlxConversation[] }>(
-      `https://olx.ba/api/conversations?page=${page}`,
+      `/conversations?page=${page}`,
     );
   }
 
@@ -520,7 +508,7 @@ export class OlxClient {
     page = 1,
   ): Promise<{ data: OlxMessage[] }> {
     return this.request<{ data: OlxMessage[] }>(
-      `https://olx.ba/api/conversations/${conversationId}/messages?page=${page}`,
+      `/conversations/${conversationId}/messages?page=${page}`,
     );
   }
 
@@ -530,7 +518,7 @@ export class OlxClient {
     content: string;
     sender: Record<string, unknown>;
   }): Promise<OlxMessage> {
-    return this.request<OlxMessage>("https://olx.ba/api/message", {
+    return this.request<OlxMessage>("/message", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -556,7 +544,7 @@ export class OlxClient {
     filename?: string;
     contentType?: string;
   }): Promise<OlxMessage> {
-    const url = "https://olx.ba/api/message";
+    const url = `${this.baseUrl}/message`;
     const dispatcher = await this.getDispatcher();
     const fd = new FormData();
     const blob =
@@ -570,7 +558,7 @@ export class OlxClient {
     fd.append("conversation_id", String(input.conversationId));
     fd.append("receiver_id", String(input.receiverId));
 
-    const headers = this.webHeaders();
+    const headers = this.baseHeaders();
     // Do NOT set Content-Type — FormData boundary must be automatic.
 
     const requestInit: RequestInitWithDispatcher = {
@@ -597,7 +585,7 @@ export class OlxClient {
   /** Mark conversation as seen/read on OLX. */
   async markConversationSeen(conversationId: number): Promise<void> {
     await this.request<unknown>(
-      `https://olx.ba/api/conversations/${conversationId}/seen`,
+      `/conversations/${conversationId}/seen`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -612,7 +600,7 @@ export class OlxClient {
    */
   async saveConversation(conversationId: number): Promise<void> {
     await this.request<unknown>(
-      `https://olx.ba/api/conversations/${conversationId}/save`,
+      `/conversations/${conversationId}/save`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },

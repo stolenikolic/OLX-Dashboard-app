@@ -15,6 +15,19 @@ export function isAuthFailure(error: unknown): boolean {
   return false;
 }
 
+/**
+ * OLX 403 na hide/unhide kad je oglas već završen.
+ * "Završeni oglase nije moguće izmjeniti." Nije suspenzija naloga.
+ */
+export function isFinishedListingError(error: unknown): boolean {
+  if (!(error instanceof OlxApiError) || error.status !== 403) return false;
+  const text = olxErrorText(error)
+    .toLowerCase()
+    .replace(/ć/g, "c")
+    .replace(/č/g, "c");
+  return text.includes("nije moguce izmjeniti");
+}
+
 const DAILY_LIMIT_MESSAGE =
   /prekora[cč]ili\s+ste\s+limit\s+objave\s+oglasa\s+od\s+350/i;
 

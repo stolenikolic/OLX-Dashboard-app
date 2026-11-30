@@ -1,7 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { randomDelayMs, sleep } from "@/lib/listings/post-queue";
-import { handleOlxAuthFailure, isAuthFailure } from "@/lib/olx/suspension";
+import {
+  handleOlxAuthFailure,
+  isAuthFailure,
+  isFinishedListingError,
+} from "@/lib/olx/suspension";
 import { notifyJobFailed } from "@/lib/notify/email";
 import {
   isJobDisabledError,
@@ -220,6 +224,21 @@ export async function runStockSyncWorker(
         await sleep(randomDelayMs(delayMinMs, delayMaxMs));
       }
     } catch (err) {
+      if (isFinishedListingError(err)) {
+        result.skipped++;
+        console.log(
+          `OLX #${listing.olx_listing_id} je završen — ne diram ga, nastavljam.`,
+        );
+        await admin
+          .from("listings")
+          .update({
+            status: "finished",
+            error: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", listing.id);
+        continue;
+      }
       if (isAuthFailure(err)) {
         await handleOlxAuthFailure(admin, profile.id, profile.name, err);
         throw err;
@@ -277,6 +296,21 @@ export async function runStockSyncWorker(
         await sleep(randomDelayMs(delayMinMs, delayMaxMs));
       }
     } catch (err) {
+      if (isFinishedListingError(err)) {
+        result.skipped++;
+        console.log(
+          `OLX #${listing.olx_listing_id} je završen — ne diram ga, nastavljam.`,
+        );
+        await admin
+          .from("listings")
+          .update({
+            status: "finished",
+            error: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", listing.id);
+        continue;
+      }
       if (isAuthFailure(err)) {
         await handleOlxAuthFailure(admin, profile.id, profile.name, err);
         throw err;
@@ -344,7 +378,7 @@ export async function runStockSyncJob(
       jobRunId,
     });
     const durationMs = Date.now() - startedAt;
-    const summary = `hide=${stats.hidden}/${stats.hideCandidates}; unhide=${stats.unhidden}/${stats.unhideCandidates}; greške=${stats.failed}.`;
+    const summary = `hide=${stats.hidden}/${stats.hideCandidates}; unhide=${stats.unhidden}/${stats.unhideCandidates}; završeni=${stats.skipped}; greške=${stats.failed}.`;
 
     const status =
       stats.failed > 0 && stats.hidden + stats.unhidden === 0
