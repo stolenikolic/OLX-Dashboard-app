@@ -24,12 +24,16 @@ type Admin = SupabaseClient<Database>;
 
 const PAGE_SIZE = 15;
 const DEFAULT_MAX_PAGES_PER_CONV = 1;
+const TARGET_PAGE = 100;
 
 export type SyncMessagesOptions = {
   profileId: string;
   /** Explicit OLX conversation IDs (lazy load from UI). */
   conversationIds?: number[];
-  /** Cron mode: only conversations with unread_count > 0. */
+  /**
+   * Cron: nepročitane i one kojima poruke još nisu povučene
+   * (messages_synced_at je null). false = sve nesistemske.
+   */
   onlyUnread?: boolean;
   /** Starting page (1 = newest). */
   page?: number;
@@ -87,6 +91,7 @@ type ConvTarget = {
   olx_conversation_id: number;
   olx_listing_id: number | null;
   buyer_avatar: string | null;
+  unread_count: number;
 };
 
 async function loadConversationTargets(
@@ -97,7 +102,9 @@ async function loadConversationTargets(
   if (options.conversationIds && options.conversationIds.length > 0) {
     const { data, error } = await admin
       .from("conversations")
-      .select("id, olx_conversation_id, olx_listing_id, buyer_avatar")
+      .select(
+        "id, olx_conversation_id, olx_listing_id, buyer_avatar, unread_count",
+      )
       .eq("profile_id", profileId)
       .in("olx_conversation_id", options.conversationIds);
 
@@ -107,23 +114,39 @@ async function loadConversationTargets(
     return data ?? [];
   }
 
-  let query = admin
-    .from("conversations")
-    .select("id, olx_conversation_id, olx_listing_id, buyer_avatar")
-    .eq("profile_id", profileId)
-    .eq("is_system", false)
-    .order("last_message_at", { ascending: false })
-    .limit(50);
+  const targets: ConvTarget[] = [];
+  let from = 0;
 
-  if (options.onlyUnread !== false) {
-    query = query.gt("unread_count", 0);
+  for (;;) {
+    let query = admin
+      .from("conversations")
+      .select(
+        "id, olx_conversation_id, olx_listing_id, buyer_avatar, unread_count",
+      )
+      .eq("profile_id", profileId)
+      .eq("is_system", false)
+      .order("last_message_at", { ascending: false })
+      .range(from, from + TARGET_PAGE - 1);
+
+    // Nepročitane (nove poruke) i one koje još nikad nisu dobile tijelo poruka.
+    if (options.onlyUnread !== false) {
+      query = query.or("unread_count.gt.0,messages_synced_at.is.null");
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      throw new Error(
+        `Učitavanje konverzacija za poruke nije uspjelo: ${error.message}`,
+      );
+    }
+
+    const rows = data ?? [];
+    targets.push(...rows);
+    if (rows.length < TARGET_PAGE) break;
+    from += TARGET_PAGE;
   }
 
-  const { data, error } = await query;
-  if (error) {
-    throw new Error(`Učitavanje unread konverzacija nije uspjelo: ${error.message}`);
-  }
-  return data ?? [];
+  return targets;
 }
 
 export async function runSyncMessagesWorker(
@@ -167,7 +190,7 @@ export async function runSyncMessagesWorker(
   console.log(
     `Sync messages: profile=${profile.name} targets=${targets.length}` +
       (options.onlyUnread !== false && !options.conversationIds
-        ? " (unread only)"
+        ? " (nepročitane + bez poruka)"
         : ""),
   );
 
@@ -227,20 +250,20 @@ export async function runSyncMessagesWorker(
           throw new Error(`Upsert messages nije uspio: ${error.message}`);
         }
         result.upserted += rows.length;
+      } else if (dryRun) {
+        result.upserted += rows.length;
+      }
 
+      if (!dryRun) {
         await admin
           .from("conversations")
           .update({
             messages_synced_at: new Date().toISOString(),
             ...(buyerAvatar ? { buyer_avatar: buyerAvatar } : {}),
-            // Unread sync → unarhiviraj (nova aktivnost)
-            ...(options.onlyUnread !== false && !options.conversationIds
-              ? { archived: false }
-              : {}),
+            // Samo stvarno nepročitane se vade iz arhive.
+            ...(conv.unread_count > 0 ? { archived: false } : {}),
           })
           .eq("id", conv.id);
-      } else if (dryRun) {
-        result.upserted += rows.length;
       }
     } catch (err) {
       result.failed++;

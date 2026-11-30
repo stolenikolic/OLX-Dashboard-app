@@ -1,5 +1,5 @@
 # =============================================================================
-# Sync Messages — povlači OLX poruke za unread konverzacije (Faza 2 chat).
+# Sync Messages — nepročitane konverzacije i one kojima u bazi fale poruke.
 # =============================================================================
 name: sync-messages
 
