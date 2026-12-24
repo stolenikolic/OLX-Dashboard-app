@@ -12,10 +12,11 @@ export function renderDescription(
   title: string,
   specs: Record<string, unknown>,
   profileId: string,
+  slug?: string | null,
 ): string {
   const values: Record<string, string> = {
     title: escapeHtml(title.trim()),
-    specs: renderSpecsBlock(specs, profileId),
+    specs: renderSpecsBlock(specs, profileId, slug),
   };
   const tpl = template?.trim() ?? "";
   const lead = values.specs ? "specs" : "title";

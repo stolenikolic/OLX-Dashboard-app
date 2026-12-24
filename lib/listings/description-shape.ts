@@ -4,19 +4,18 @@ import {
   SPEC_GROUPS,
   SPEC_LABELS,
 } from "@/lib/listings/spec-labels";
+import { HEADING, specHeading, specIcon } from "@/lib/listings/spec-style";
 import { fnv1a } from "@/lib/workers/profile-shuffle";
 
 const MAX_LINES = 30;
 
 export type DescriptionShape = {
-  prefix: "- " | "• " | "";
   joiner: ": " | " - ";
 };
 
 export function getDescriptionShape(profileId: string): DescriptionShape {
   const h = fnv1a(`desc-shape:${profileId}`);
   return {
-    prefix: (["- ", "• ", ""] as const)[(h >>> 4) % 3]!,
     joiner: ([": ", " - "] as const)[(h >>> 8) % 2]!,
   };
 }
@@ -50,6 +49,12 @@ export function formatSpecValue(value: unknown): string | null {
   if (length && Number(length[1]) >= 1000) {
     return `${String(Number(length[1]) / 1000).replace(".", ",")} m`;
   }
+  const terabytes = s.match(/^(\d+) GB$/i);
+  if (terabytes) {
+    const gb = Number(terabytes[1]);
+    const unit = [1000, 1024].find((u) => gb >= u && gb % u === 0);
+    if (unit) return `${gb / unit} TB`;
+  }
   return s
     .replace(/^(\d+(?:[.,]\d+)?)\s*(kom|pcs|page)$/i, "$1")
     .replace(/\btűs/g, "pin")
@@ -66,6 +71,11 @@ export function specLines(specs: Record<string, unknown>): Array<[string, string
   for (const [key, label] of SPEC_LABELS) {
     const value = formatSpecValue(specs[key]);
     if (value && !lines.has(label)) lines.set(label, value);
+  }
+  // "Intel Core i5-1334U" već kaže da je familija Intel Core i5.
+  const family = lines.get("Familija procesora")?.toLowerCase();
+  if (family && lines.get("Procesor")?.toLowerCase().includes(family)) {
+    lines.delete("Familija procesora");
   }
 
   const present = (members: Readonly<Record<string, string>>) => [
@@ -90,19 +100,27 @@ const LABELS = [
 
 /** Red koji je mogao napraviti samo renderSpecsBlock, u bilo kojem obliku. */
 export function isSpecLine(line: string): boolean {
-  const text = line.trim().replace(/^[-•]\s*/, "");
+  // Ikonica, crtica ili tačka ispred naziva; svi nazivi počinju slovom.
+  const text = line.replace(/^[^\p{L}]+/u, "");
+  if (text.toLowerCase().startsWith(HEADING.toLowerCase())) return true;
   return LABELS.some(
     (label) => text.startsWith(`${label}: `) || text.startsWith(`${label} - `),
   );
 }
 
-/** HTML blok; vrijednosti iz feeda su escapovane. */
+/** HTML blok s naslovom i ikonicama; vrijednosti iz feeda su escapovane. */
 export function renderSpecsBlock(
   specs: Record<string, unknown>,
   profileId: string,
+  slug?: string | null,
 ): string {
-  const { prefix, joiner } = getDescriptionShape(profileId);
-  return specLines(specs)
-    .map(([label, value]) => escapeHtml(`${prefix}${label}${joiner}${value}`))
-    .join("<br>\n");
+  const { joiner } = getDescriptionShape(profileId);
+  const lines = specLines(specs);
+  if (lines.length === 0) return "";
+  const colon = joiner === ": ";
+  const rows = lines.map(
+    ([label, value]) =>
+      `${specIcon(label)} <b>${escapeHtml(label)}${colon ? ":" : ""}</b>${colon ? " " : joiner}${escapeHtml(value)}`,
+  );
+  return [`📋 <b>${specHeading(slug).toUpperCase()}</b><br>`, ...rows].join("<br>\n");
 }

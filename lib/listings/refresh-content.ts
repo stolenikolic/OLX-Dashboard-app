@@ -236,7 +236,13 @@ export async function runRefreshContentWorker(
       // Atributi moraju odgovarati kategoriji u kojoj oglas stvarno stoji.
       const olxCategoryId = Number(current.category_id);
       const known = Number.isInteger(olxCategoryId) && olxCategoryId > 0;
-      const description = renderDescription(template, title, specs, profileId);
+      const description = renderDescription(
+        template,
+        title,
+        specs,
+        profileId,
+        categories?.internal_slug,
+      );
       const currentDescription = readDescription(current);
       const replace =
         currentDescription != null &&

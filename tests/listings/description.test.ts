@@ -2,14 +2,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { renderDescription } from "../../lib/listings/description";
-import { formatSpecValue, specLines } from "../../lib/listings/description-shape";
-import { SPEC_LABELS } from "../../lib/listings/spec-labels";
+import {
+  formatSpecValue,
+  isSpecLine,
+  renderSpecsBlock,
+  specLines,
+} from "../../lib/listings/description-shape";
+import { SPEC_GROUPS, SPEC_LABELS } from "../../lib/listings/spec-labels";
+import { STYLED_LABELS, specHeading } from "../../lib/listings/spec-style";
 
 const PROFILE = "p";
 
 test("specifikacije su na vrhu, a generički tekst ispod", () => {
   const html = renderDescription("Prodajni tekst", "Laptop X", { ram_capacity_gb: "16 GB" }, PROFILE);
-  assert.match(html, /^[^L]*RAM.*16 GB<br><br>\nProdajni tekst$/);
+  assert.match(html, /^📋 <b>DETALJNE SPECIFIKACIJE<\/b><br><br>\n⚡ <b>RAM:?<\/b>.*16 GB<br><br>\nProdajni tekst$/);
   assert.ok(!html.includes("Laptop X"));
 });
 
@@ -22,7 +28,7 @@ test("bez specifikacija na vrhu stoji naziv", () => {
 
 test("šablon s oznakama određuje mjesto i nema dvostrukog bloka", () => {
   const html = renderDescription("A {{title}} B {{specs}} C", "N", { color: "Crna" }, PROFILE);
-  assert.match(html, /^A N B .*Crna C$/);
+  assert.match(html, /^A N B [^]*Crna C$/);
   assert.equal(html.match(/Crna/g)?.length, 1);
 });
 
@@ -57,4 +63,32 @@ test("Da/Ne podaci idu u jedan red, samo potvrđeni", () => {
 test("ključ se u spisku pojavljuje samo jednom", () => {
   const keys = SPEC_LABELS.map(([key]) => key);
   assert.equal(new Set(keys).size, keys.length);
+});
+
+test("naslov zavisi od kategorije, a mješovita ima opšti", () => {
+  assert.equal(specHeading("laptopi"), "Detaljne specifikacije laptopa");
+  assert.equal(specHeading("dodaci"), "Detaljne specifikacije");
+});
+
+test("ikonice su vezane samo za postojeće nazive", () => {
+  const labels = new Set([
+    ...SPEC_LABELS.map(([, label]) => label),
+    ...SPEC_GROUPS.map(([label]) => label),
+    "Mogućnosti",
+  ]);
+  assert.deepEqual(STYLED_LABELS.filter((label) => !labels.has(label)), []);
+  assert.equal(new Set(STYLED_LABELS).size, STYLED_LABELS.length);
+});
+
+test("svaki red bloka se poslije prepoznaje kao sistemski", () => {
+  const html = renderSpecsBlock(
+    { device_processor: "Intel Core i5-1334U", cpufamily: "Intel Core i5", ssd_capacity_gb: "1000 GB", bluetooth: "Da" },
+    PROFILE,
+    "laptopi",
+  );
+  const lines = html.split(/<br>\n?/).filter(Boolean).map((l) => l.replace(/<[^>]*>/g, ""));
+  assert.equal(lines.length, 4);
+  assert.ok(lines.every(isSpecLine), lines.join("|"));
+  assert.ok(html.includes("1 TB") && !html.includes("Familija"));
+  assert.equal(isSpecLine("Zovite prije kupovine"), false);
 });

@@ -209,6 +209,7 @@ export async function postProductListing(
   const payload = buildListingPayload({
     profileId,
     title: product.title,
+    slug: product.slug,
     olxCategoryId: product.olxCategoryId,
     price: finalPrice,
     descriptionTemplate: profile.description_template,
@@ -241,6 +242,24 @@ export async function postProductListing(
     },
   });
   const olxListingId = submitted.id;
+
+  // Zapis prije slike i objave: ako se posao ugasi usred oglasa, sljedeći put se
+  // nastavlja isti oglas umjesto da ostane nepoznat ili se objavi dvaput.
+  const { error: pendingError } = await admin.from("listings").upsert(
+    {
+      profile_id: profileId,
+      product_id: productId,
+      feed_uuid: product.feedUuid,
+      olx_listing_id: olxListingId,
+      status: "failed",
+      error: "Objava nije dovršena.",
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "profile_id,product_id" },
+  );
+  if (pendingError) {
+    console.warn(`Zapis prije objave nije uspio: ${pendingError.message}`);
+  }
 
   try {
     if (!submitted.hasImages) {

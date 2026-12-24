@@ -21,6 +21,8 @@ export function truncateOlxTitle(title: string): string {
 }
 
 export type ListingBuildInput = {
+  /** Interna kategorija, za naslov specifikacija. */
+  slug: string;
   profileId: string;
   title: string;
   olxCategoryId: number;
@@ -36,6 +38,7 @@ export function buildListingPayload(input: ListingBuildInput): CreateListingPayl
     input.title,
     input.specs,
     input.profileId,
+    input.slug,
   );
 
   const optionals = getPayloadOptionals(input.profileId);

@@ -56,6 +56,7 @@ export const SPEC_LABELS: ReadonlyArray<readonly [key: string, label: string]> =
   // Grafika i matična ploča
   ["video_chipset", "Grafički čip"],
   ["memory_size", "Kapacitet memorije"],
+  ["ram_capacity_gb", "RAM"],
   ["memory_type", "Tip memorije"],
   ["gpu_memory_bus_bit", "Širina sabirnice"],
   ["power_supply", "Napajanje"],
@@ -69,7 +70,6 @@ export const SPEC_LABELS: ReadonlyArray<readonly [key: string, label: string]> =
   ["pcie_16x_slot", "PCIe x16 slotovi"],
 
   // RAM i diskovi
-  ["ram_capacity_gb", "RAM"],
   ["internal_storage_gb", "Interna memorija"],
   ["ssd_capacity_gb", "SSD"],
   ["computer_graphics_chip", "Grafika"],
