@@ -88,9 +88,9 @@ test("printer i skener dijele odredište, ali ne i tip", () => {
 });
 
 test("odredište bez profila koristi samo ručna mapiranja i ne baca grešku", () => {
-  assert.equal(resolveAttributes(1234, { slug: "", title: "", specs: {} }), null);
+  assert.equal(resolveAttributes(999999, { slug: "", title: "", specs: {} }), null);
   const row = { olx_attribute_id: 1, required: true, fallback_value: null, attribute_value_mappings: [] };
-  const input = { slug: "", title: "", specs: { a: "x" }, olxCategoryId: 1234 };
+  const input = { slug: "", title: "", specs: { a: "x" }, olxCategoryId: 999999 };
   assert.deepEqual(
     buildAttributes(input, [{ ...row, spec_key: "a" }, { ...row, spec_key: "b" }]).map((a) => a.value),
     ["x"],

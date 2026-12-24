@@ -4754,6 +4754,19 @@
     "required": false
    }
   ],
+  "923": [
+   {
+    "id": 3968,
+    "name": "Veza/Spajanje",
+    "inputType": "select",
+    "type": "string",
+    "required": false,
+    "options": [
+     "Kabal",
+     "Wireless"
+    ]
+   }
+  ],
   "924": [
    {
     "id": 1832,
@@ -4879,6 +4892,158 @@
    {
     "id": 3130,
     "name": "Modularno",
+    "inputType": "checkbox",
+    "type": "string",
+    "required": false
+   }
+  ],
+  "1044": [
+   {
+    "id": 3026,
+    "name": "Konektor",
+    "inputType": "select",
+    "type": "string",
+    "required": true,
+    "options": [
+     "Wireless",
+     "2.5mm",
+     "3.5mm",
+     "USB",
+     "Tip C",
+     "Ostalo"
+    ],
+    "fallback": "Ostalo"
+   },
+   {
+    "id": 3027,
+    "name": "Vrsta",
+    "inputType": "select",
+    "type": "string",
+    "required": true,
+    "options": [
+     "U uho",
+     "Oko uha",
+     "Na uho",
+     "Ostalo"
+    ],
+    "fallback": "Ostalo"
+   },
+   {
+    "id": 7498,
+    "name": "Blokiranje buke",
+    "inputType": "checkbox",
+    "type": "string",
+    "required": false
+   },
+   {
+    "id": 7499,
+    "name": "Boja",
+    "inputType": "select",
+    "type": "string",
+    "required": false,
+    "options": [
+     "Bijela",
+     "Crna",
+     "Siva",
+     "Srebrna",
+     "Zlatna",
+     "Bež",
+     "Smeđa",
+     "Crvena",
+     "Plava",
+     "Zelena",
+     "Žuta",
+     "Narandžasta",
+     "Ljubičasta",
+     "Roza",
+     "Višebojna",
+     "Ostalo"
+    ]
+   },
+   {
+    "id": 3029,
+    "name": "Bluetooth",
+    "inputType": "checkbox",
+    "type": "string",
+    "required": false
+   },
+   {
+    "id": 3024,
+    "name": "Fabričke/Originalne",
+    "inputType": "checkbox",
+    "type": "string",
+    "required": false
+   },
+   {
+    "id": 3030,
+    "name": "Sa komandama",
+    "inputType": "checkbox",
+    "type": "string",
+    "required": false
+   },
+   {
+    "id": 3025,
+    "name": "Sa mikrofonom",
+    "inputType": "checkbox",
+    "type": "string",
+    "required": false
+   },
+   {
+    "id": 3028,
+    "name": "Stereo",
+    "inputType": "checkbox",
+    "type": "string",
+    "required": false
+   },
+   {
+    "id": 7497,
+    "name": "Vodootporne",
+    "inputType": "checkbox",
+    "type": "string",
+    "required": false
+   }
+  ],
+  "1045": [
+   {
+    "id": 3032,
+    "name": "Vrsta",
+    "inputType": "select",
+    "type": "string",
+    "required": true,
+    "options": [
+     "Micro USB",
+     "Mini USB",
+     "USB",
+     "USB C",
+     "HDMI",
+     "Ostalo"
+    ],
+    "fallback": "Ostalo"
+   },
+   {
+    "id": 3031,
+    "name": "Fabrički/Originalni",
+    "inputType": "checkbox",
+    "type": "string",
+    "required": false
+   },
+   {
+    "id": 3033,
+    "name": "Univerzalni",
+    "inputType": "checkbox",
+    "type": "string",
+    "required": false
+   },
+   {
+    "id": 3034,
+    "name": "Više konektora",
+    "inputType": "checkbox",
+    "type": "string",
+    "required": false
+   },
+   {
+    "id": 3035,
+    "name": "Za automobil",
     "inputType": "checkbox",
     "type": "string",
     "required": false
@@ -5301,6 +5466,19 @@
     ]
    }
   ],
+  "1200": [
+   {
+    "id": 7195,
+    "name": "Vrsta oglasa",
+    "inputType": "select",
+    "type": "string",
+    "required": false,
+    "options": [
+     "Prodaja",
+     "Iznajmljivanje"
+    ]
+   }
+  ],
   "1218": [
    {
     "id": 7137,
@@ -5423,7 +5601,33 @@
     ]
    }
   ],
+  "1234": [
+   {
+    "id": 7146,
+    "name": "Vrsta oglasa",
+    "inputType": "select",
+    "type": "string",
+    "required": false,
+    "options": [
+     "Prodaja",
+     "Iznajmljivanje"
+    ]
+   }
+  ],
   "1235": [],
+  "1376": [
+   {
+    "id": 7240,
+    "name": "Vrsta oglasa",
+    "inputType": "select",
+    "type": "string",
+    "required": false,
+    "options": [
+     "Prodaja",
+     "Iznajmljivanje"
+    ]
+   }
+  ],
   "1377": [
    {
     "id": 7284,
@@ -5450,6 +5654,7 @@
     ]
    }
   ],
+  "1386": [],
   "1400": [
    {
     "id": 3519,
@@ -5734,6 +5939,28 @@
     "id": 3161,
     "name": "Dodatne pregrade",
     "inputType": "checkbox",
+    "type": "string",
+    "required": false
+   }
+  ],
+  "1494": [
+   {
+    "id": 4791,
+    "name": "Vrsta",
+    "inputType": "select",
+    "type": "string",
+    "required": true,
+    "options": [
+     "TV (kablovska)",
+     "SAT (satelitska)",
+     "Ostalo"
+    ],
+    "fallback": "Ostalo"
+   },
+   {
+    "id": 4790,
+    "name": "Model",
+    "inputType": null,
     "type": "string",
     "required": false
    }
@@ -6465,6 +6692,7 @@
     "required": false
    }
   ],
+  "1564": [],
   "1681": [
    {
     "id": 2219,
@@ -6546,6 +6774,7 @@
    }
   ],
   "1689": [],
+  "1735": [],
   "1748": [
    {
     "id": 7525,
@@ -8102,6 +8331,23 @@
      "3D printer",
      "Dijelovi",
      "Oprema",
+     "Ostalo"
+    ],
+    "fallback": "Ostalo"
+   }
+  ],
+  "2574": [
+   {
+    "id": 6934,
+    "name": "Vrsta kabla",
+    "inputType": "select",
+    "type": "string",
+    "required": true,
+    "options": [
+     "Napojni kabal",
+     "Scart kabal",
+     "HDMI kabal",
+     "AV kabal",
      "Ostalo"
     ],
     "fallback": "Ostalo"
