@@ -112,7 +112,9 @@ const SPLIT_RULES: Record<string, SplitRule> = {
   },
   "mrezni-kablovi-i-konektori": (f) => {
     const type = f.str("network_component_type");
-    if (!type) return null;
+    if (!type) {
+      return /\b(patch|connecting|bulk|installation) cable\b/.test(f.t) ? 196 : null;
+    }
     const length = f.num("length");
     const cable = /kabel/i.test(type) && (length == null || length > 60);
     return cable ? 196 : 198;

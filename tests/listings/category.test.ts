@@ -34,6 +34,7 @@ test("široke grupe se razvrstavaju, a nejasno ide na rezervno odredište", () =
   const cases: Array<[string, string, Record<string, unknown>, number]> = [
     ["foto-i-video-pribor", "HOYA UV 58mm", { photo_accessory_type: "Filter" }, 1070],
     ["mrezni-kablovi-i-konektori", "Patch 2m", { network_component_type: "Kabel", length: "2000" }, 196],
+    ["mrezni-kablovi-i-konektori", "LANBERG UTP CAT7 Patch Cable Grey 20m", {}, 196],
     ["mrezni-kablovi-i-konektori", "RJ45", { network_component_type: "Konektor" }, 198],
     ["usb-adapteri", "ASUS USB-C2500 UTP Converter 2.5Gbps", {}, 193],
     ["usb-hubovi-i-docking-stanice", "USB 3.0 Hub 7-Port", {}, 1516],

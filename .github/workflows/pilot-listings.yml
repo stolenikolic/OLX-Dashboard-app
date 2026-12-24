@@ -1,0 +1,44 @@
+# =============================================================================
+# Pilot Listings — probna objava izabranih artikala prije uključivanja kategorije.
+# Samo ručno. Dijeli grupu s post-listings da se objave ne preklapaju.
+# =============================================================================
+name: pilot-listings
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile_id:
+        description: "Profil (uuid)"
+        required: true
+      product_ids:
+        description: "products.id, odvojeni zarezom"
+        required: false
+        default: ""
+      attribute_category_ids:
+        description: "OLX kategorije čije atribute treba ispisati"
+        required: false
+        default: ""
+
+concurrency:
+  group: post-listings
+  cancel-in-progress: false
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - name: Pilot
+        env:
+          PROFILE_ID: ${{ github.event.inputs.profile_id }}
+          PRODUCT_IDS: ${{ github.event.inputs.product_ids }}
+          ATTRIBUTE_CATEGORY_IDS: ${{ github.event.inputs.attribute_category_ids }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: bash scripts/run-cancellable.sh npx tsx scripts/job-pilot-listings.ts
