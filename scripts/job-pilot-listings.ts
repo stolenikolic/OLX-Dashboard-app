@@ -53,9 +53,10 @@ async function main() {
       if (!exists || !olxListingId) throw new Error("nema oglasa");
       const show = async (label: string) => {
         const l = await client.getListing(olxListingId);
-        const { attributes, category_id, status, description, additional } = l;
+        const { title, price, state, available, images, attributes, category_id, status, additional } = l;
+        const imageCount = Array.isArray(images) ? images.length : null;
         console.log(
-          `PROBE ${label} #${olxListingId} ${JSON.stringify({ keys: Object.keys(l), status, category_id, attributes, additional, description }).slice(0, 5000)}`,
+          `PROBE ${label} #${olxListingId} ${JSON.stringify({ title, price, state, available, imageCount, status, category_id, attributes, additional }).slice(0, 5000)}`,
         );
       };
       await show("prije");
