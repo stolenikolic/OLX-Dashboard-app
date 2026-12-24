@@ -25,6 +25,7 @@ type PriorityRow = {
   category_id: string;
   priority: number;
   enabled: boolean;
+  always_first: boolean;
 };
 
 function disabledReason(row: {
@@ -58,7 +59,7 @@ export function CategoryPriorityForm({
 }) {
   const existingMap = new Map(existing.map((e) => [e.category_id, e]));
   const [rows, setRows] = useState(
-    categories.map((cat, index) => {
+    categories.map((cat) => {
       const ex = existingMap.get(cat.id);
       return {
         categoryId: cat.id,
@@ -66,10 +67,17 @@ export function CategoryPriorityForm({
         name: cat.internal_name,
         mapped: cat.olx_category_id != null,
         isPostable: cat.is_postable,
-        priority: ex?.priority ?? index,
+        // Bez reda u bazi kategorija ide na kraj, kao i pri objavi.
+        priority: ex?.priority ?? 1000,
         enabled: ex?.enabled ?? cat.olx_category_id != null,
+        alwaysFirst: ex?.always_first ?? false,
       };
-    }),
+    }).sort(
+      (a, b) =>
+        Number(b.alwaysFirst) - Number(a.alwaysFirst) ||
+        a.priority - b.priority ||
+        a.slug.localeCompare(b.slug),
+    ),
   );
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -179,6 +187,7 @@ export function CategoryPriorityForm({
             categoryId: r.categoryId,
             priority: r.priority,
             enabled: r.enabled,
+            alwaysFirst: r.alwaysFirst,
           })),
         );
         setMessage("Sačuvano.");
@@ -256,6 +265,7 @@ export function CategoryPriorityForm({
           <thead className="bg-zinc-50 text-left text-zinc-500">
             <tr>
               <th className="px-4 py-2">Kategorija</th>
+              <th className="px-4 py-2">Stalno prva</th>
               <th className="px-4 py-2">Prioritet</th>
               <th className="px-4 py-2">Enabled</th>
               <th className="px-4 py-2">Akcija</th>
@@ -282,6 +292,18 @@ export function CategoryPriorityForm({
                         nije postable
                       </span>
                     )}
+                  </td>
+                  <td className="px-4 py-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`Stalno prva: ${row.name}`}
+                      checked={row.alwaysFirst}
+                      onChange={(e) => {
+                        const next = [...rows];
+                        next[i] = { ...row, alwaysFirst: e.target.checked };
+                        setRows(next);
+                      }}
+                    />
                   </td>
                   <td className="px-4 py-2">
                     <input

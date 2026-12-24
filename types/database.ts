@@ -699,6 +699,7 @@ export type Database = {
       }
       profile_category_priority: {
         Row: {
+          always_first: boolean
           category_id: string
           enabled: boolean
           id: string
@@ -706,6 +707,7 @@ export type Database = {
           profile_id: string
         }
         Insert: {
+          always_first?: boolean
           category_id: string
           enabled?: boolean
           id?: string
@@ -713,6 +715,7 @@ export type Database = {
           profile_id: string
         }
         Update: {
+          always_first?: boolean
           category_id?: string
           enabled?: boolean
           id?: string

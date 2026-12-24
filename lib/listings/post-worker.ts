@@ -135,6 +135,7 @@ async function resolveCategories(
         categoryId: cat.id,
         slug: cat.internal_slug,
         priority: priority?.priority ?? 0,
+        alwaysFirst: false,
       },
     ],
     trackCursor: false,
@@ -241,7 +242,9 @@ export async function runPostListingsWorker(
     return result;
   }
 
-  const startCursorId = categories[0]?.categoryId ?? null;
+  // Cursor pamti samo dokle je stigla rotacija; stalne kategorije ga ne pomjeraju.
+  const rotating = categories.filter((c) => !c.alwaysFirst);
+  const startCursorId = rotating[0]?.categoryId ?? null;
   let nextCursorCategoryId: string | null = startCursorId;
 
   await logItem(admin, jobRunId, "info", "Postavljanje pokrenuto", {
@@ -259,6 +262,7 @@ export async function runPostListingsWorker(
 
   for (const category of categories) {
     if (remaining <= 0) break;
+    const moveCursor = trackCursor && !category.alwaysFirst;
 
     if (
       isShutdownRequested() ||
@@ -285,16 +289,16 @@ export async function runPostListingsWorker(
         "info",
         `Kategorija ${category.slug}: nema novih kandidata.`,
       );
-      if (trackCursor) {
+      if (moveCursor) {
         nextCursorCategoryId = getNextCategoryInQueue(
-          categories,
+          rotating,
           category.categoryId,
         );
       }
       continue;
     }
 
-    if (trackCursor) {
+    if (moveCursor) {
       nextCursorCategoryId = category.categoryId;
     }
 
@@ -453,13 +457,13 @@ export async function runPostListingsWorker(
     }
 
     if (result.cancelled || hitOlxDailyLimit) {
-      if (trackCursor) {
+      if (moveCursor) {
         nextCursorCategoryId = category.categoryId;
       }
       break;
     }
 
-    if (trackCursor) {
+    if (moveCursor) {
       const hasMore =
         (
           await findCandidateProductIds(
@@ -472,7 +476,7 @@ export async function runPostListingsWorker(
         ).length > 0;
       if (!hasMore) {
         nextCursorCategoryId = getNextCategoryInQueue(
-          categories,
+          rotating,
           category.categoryId,
         );
       }

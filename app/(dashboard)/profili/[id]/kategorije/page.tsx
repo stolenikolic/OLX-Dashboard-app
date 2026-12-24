@@ -31,6 +31,7 @@ export default async function ProfileCategoriesPage({ params }: PageProps) {
     category_id: row.category_id,
     priority: row.priority,
     enabled: row.enabled,
+    always_first: row.always_first,
   }));
 
   return (
@@ -50,6 +51,11 @@ export default async function ProfileCategoriesPage({ params }: PageProps) {
         <h1 className="mt-2 text-2xl font-bold text-zinc-900">
           Prioritet kategorija — {profile.name}
         </h1>
+        <p className="mt-1 text-sm text-zinc-500">
+          Kategorije označene sa „Stalno prva“ provjeravaju se pri svakoj
+          objavi. Ostale se vrte redom, s onim što ostane od dnevnog broja.
+          Manji broj ide ranije.
+        </p>
       </div>
       <CategoryPriorityForm
         profileId={id}

@@ -18,71 +18,79 @@ export type CategoryQueueItem = {
   categoryId: string;
   slug: string;
   priority: number;
+  /** Provjerava se na početku svake objave; ne učestvuje u rotaciji. */
+  alwaysFirst: boolean;
 };
+
+type CategoryRow = { id: string; internal_slug: string };
+type PriorityRow = {
+  category_id: string;
+  priority: number;
+  enabled: boolean;
+  always_first: boolean;
+};
+
+/**
+ * Prvo stalne kategorije, zatim ostale, obje grupe po prioritetu. Kategorija bez
+ * reda u podešavanjima (npr. tek uključena) ide na kraj i ne ispada iz objave.
+ */
+export function buildCategoryQueue(
+  categories: CategoryRow[],
+  rows: PriorityRow[],
+): CategoryQueueItem[] {
+  const settings = new Map(rows.map((row) => [row.category_id, row]));
+  return categories
+    .filter((cat) => settings.get(cat.id)?.enabled ?? true)
+    .map((cat) => {
+      const row = settings.get(cat.id);
+      return {
+        categoryId: cat.id,
+        slug: cat.internal_slug,
+        priority: row?.priority ?? Number.MAX_SAFE_INTEGER,
+        alwaysFirst: row?.always_first ?? false,
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.alwaysFirst) - Number(a.alwaysFirst) ||
+        a.priority - b.priority ||
+        a.slug.localeCompare(b.slug),
+    );
+}
 
 export async function getPostingCategoryQueue(
   admin: Admin,
   profileId: string,
 ): Promise<CategoryQueueItem[]> {
-  const { data: priorityRows } = await admin
-    .from("profile_category_priority")
-    .select(
-      `
-      priority,
-      enabled,
-      categories (
-        id,
-        internal_slug,
-        olx_category_id,
-        is_postable
-      )
-    `,
-    )
-    .eq("profile_id", profileId)
-    .eq("enabled", true)
-    .order("priority");
+  const [categories, settings] = await Promise.all([
+    admin
+      .from("categories")
+      .select("id, internal_slug")
+      .not("olx_category_id", "is", null)
+      .eq("is_postable", true),
+    admin
+      .from("profile_category_priority")
+      .select("category_id, priority, enabled, always_first")
+      .eq("profile_id", profileId),
+  ]);
 
-  const fromPriority = (priorityRows ?? [])
-    .map((row) => {
-      const cat = row.categories;
-      if (!cat?.olx_category_id || !cat.is_postable) return null;
-      return {
-        categoryId: cat.id,
-        slug: cat.internal_slug,
-        priority: row.priority,
-      };
-    })
-    .filter((row): row is CategoryQueueItem => row != null);
-
-  if (fromPriority.length > 0) return fromPriority;
-
-  const { data: mapped, error } = await admin
-    .from("categories")
-    .select("id, internal_slug")
-    .not("olx_category_id", "is", null)
-    .eq("is_postable", true)
-    .order("internal_slug");
-
+  const error = categories.error ?? settings.error;
   if (error) {
     throw new Error(`Učitavanje kategorija nije uspjelo: ${error.message}`);
   }
-
-  return (mapped ?? []).map((cat, index) => ({
-    categoryId: cat.id,
-    slug: cat.internal_slug,
-    priority: index,
-  }));
+  return buildCategoryQueue(categories.data ?? [], settings.data ?? []);
 }
 
-/** Rotira queue da počinje od cursor kategorije (wrap). */
+/** Stalne kategorije ostaju na početku; ostale počinju od cursora (wrap). */
 export function rotateCategoryQueue(
   queue: CategoryQueueItem[],
   cursorCategoryId: string | null,
 ): CategoryQueueItem[] {
-  if (queue.length === 0 || !cursorCategoryId) return queue;
-  const idx = queue.findIndex((c) => c.categoryId === cursorCategoryId);
-  if (idx <= 0) return queue;
-  return [...queue.slice(idx), ...queue.slice(0, idx)];
+  const first = queue.filter((c) => c.alwaysFirst);
+  const rest = queue.filter((c) => !c.alwaysFirst);
+  const idx = rest.findIndex((c) => c.categoryId === cursorCategoryId);
+  if (idx <= 0) return [...first, ...rest];
+  return [...first, ...rest.slice(idx), ...rest.slice(0, idx)];
 }
 
 /** Sljedeća kategorija u queue-u (wrap na početak). */
@@ -143,7 +151,8 @@ export async function getPostingCategoryQueueFromCursor(
   ]);
 
   const validCursor =
-    cursorId && baseQueue.some((c) => c.categoryId === cursorId)
+    cursorId &&
+    baseQueue.some((c) => c.categoryId === cursorId && !c.alwaysFirst)
       ? cursorId
       : null;
 

@@ -657,22 +657,27 @@ export async function regenerateProfileIdentityAction(
 
 export async function updateCategoryPriorityAction(
   profileId: string,
-  items: Array<{ categoryId: string; priority: number; enabled: boolean }>,
+  items: Array<{
+    categoryId: string;
+    priority: number;
+    enabled: boolean;
+    alwaysFirst: boolean;
+  }>,
 ) {
   await requireAdmin();
   const admin = createAdminClient();
 
-  for (const item of items) {
-    await admin.from("profile_category_priority").upsert(
-      {
-        profile_id: profileId,
-        category_id: item.categoryId,
-        priority: item.priority,
-        enabled: item.enabled,
-      },
-      { onConflict: "profile_id,category_id" },
-    );
-  }
+  const { error } = await admin.from("profile_category_priority").upsert(
+    items.map((item) => ({
+      profile_id: profileId,
+      category_id: item.categoryId,
+      priority: item.priority,
+      enabled: item.enabled,
+      always_first: item.alwaysFirst,
+    })),
+    { onConflict: "profile_id,category_id" },
+  );
+  if (error) throw new Error(error.message);
 
   revalidatePath(`/profili/${profileId}/kategorije`);
 }

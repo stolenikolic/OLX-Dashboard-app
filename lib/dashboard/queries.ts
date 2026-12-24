@@ -446,6 +446,7 @@ export async function fetchProfileCategoryPriority(
       `
       priority,
       enabled,
+      always_first,
       category_id,
       categories (
         id,
