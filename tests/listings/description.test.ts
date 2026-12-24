@@ -7,9 +7,17 @@ import { SPEC_LABELS } from "../../lib/listings/spec-labels";
 
 const PROFILE = "p";
 
-test("šablon bez oznaka dobija naziv i specifikacije na početku, jednom", () => {
+test("specifikacije su na vrhu, a generički tekst ispod", () => {
   const html = renderDescription("Prodajni tekst", "Laptop X", { ram_capacity_gb: "16 GB" }, PROFILE);
-  assert.match(html, /^Laptop X<br><br>\n.*RAM.*16 GB<br><br>\nProdajni tekst$/);
+  assert.match(html, /^[^L]*RAM.*16 GB<br><br>\nProdajni tekst$/);
+  assert.ok(!html.includes("Laptop X"));
+});
+
+test("bez specifikacija na vrhu stoji naziv", () => {
+  assert.equal(
+    renderDescription("Prodajni tekst", "Laptop X", {}, PROFILE),
+    "Laptop X<br><br>\nProdajni tekst",
+  );
 });
 
 test("šablon s oznakama određuje mjesto i nema dvostrukog bloka", () => {

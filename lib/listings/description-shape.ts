@@ -82,6 +82,20 @@ export function specLines(specs: Record<string, unknown>): Array<[string, string
   return [...[...lines].slice(0, MAX_LINES - extra.length), ...extra];
 }
 
+const LABELS = [
+  ...SPEC_LABELS.map(([, label]) => label),
+  ...SPEC_GROUPS.map(([label]) => label),
+  "Mogućnosti",
+];
+
+/** Red koji je mogao napraviti samo renderSpecsBlock, u bilo kojem obliku. */
+export function isSpecLine(line: string): boolean {
+  const text = line.trim().replace(/^[-•]\s*/, "");
+  return LABELS.some(
+    (label) => text.startsWith(`${label}: `) || text.startsWith(`${label} - `),
+  );
+}
+
 /** HTML blok; vrijednosti iz feeda su escapovane. */
 export function renderSpecsBlock(
   specs: Record<string, unknown>,

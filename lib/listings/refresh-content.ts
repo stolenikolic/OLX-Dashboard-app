@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { renderDescription } from "@/lib/listings/description";
+import { isSpecLine } from "@/lib/listings/description-shape";
 import { mapProductAttributes } from "@/lib/listings/map-attributes";
 import type { ResolvedAttribute } from "@/lib/listings/resolve-attributes";
 import { randomDelayMs, sleep } from "@/lib/listings/post-queue";
@@ -43,8 +44,7 @@ export type RefreshContentResult = {
   failed: number;
 };
 
-/** Tekst bez HTML-a, oznaka za podebljanje i razmaka, za poređenje opisa. */
-export function plainText(html: string): string {
+function stripHtml(html: string): string {
   return html
     .replace(/<[^>]*>/g, "")
     .replace(/&nbsp;/g, " ")
@@ -52,7 +52,12 @@ export function plainText(html: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#0?39;/g, "'")
-    .replace(/&amp;/g, "&")
+    .replace(/&amp;/g, "&");
+}
+
+/** Tekst bez HTML-a, oznaka za podebljanje i razmaka, za poređenje opisa. */
+export function plainText(html: string): string {
+  return stripHtml(html)
     .replace(/[\s*]+/g, "")
     .toLowerCase();
 }
@@ -102,17 +107,29 @@ export function mergeAttributes(
 }
 
 /**
- * Opis se smije zamijeniti samo ako je prazan ili jednak onome što je sistem
- * ranije slao: goli šablon profila, ili već novi opis.
+ * Opis se smije zamijeniti samo ako ga je napravio sistem: prazan je, jednak
+ * novom, ili ispred šablona profila ima samo naziv i redove specifikacija.
  */
 export function canReplaceDescription(
   current: string,
   template: string | null,
   next: string,
+  titles: string[] = [],
 ): boolean {
   const text = plainText(current);
+  if (text === "" || text === plainText(next)) return true;
+
   const generated = plainText((template ?? "").replace(/\{\{(title|specs)\}\}/g, ""));
-  return text === "" || text === generated || text === plainText(next);
+  const names = new Set(titles.map(plainText));
+  const lines = current.split(/<br\s*\/?>|<\/p>|\n/i).map(stripHtml);
+  for (let i = 0; i <= lines.length; i++) {
+    if (plainText(lines.slice(i).join("")) === generated) return true;
+    const line = lines[i] ?? "";
+    if (plainText(line) !== "" && !names.has(plainText(line)) && !isSpecLine(line)) {
+      return false;
+    }
+  }
+  return false;
 }
 
 type ContentRow = {
@@ -145,6 +162,8 @@ async function loadBatch(
       .not("olx_listing_id", "is", null)
       .is("content_synced_at", null)
       .eq("products.in_feed", true)
+      // Najnoviji oglasi prvi: njih kupci sada vide.
+      .order("last_published_at", { ascending: false, nullsFirst: false })
       .order("id")
       .range(from, from + size - 1);
     if (error) {
@@ -221,7 +240,10 @@ export async function runRefreshContentWorker(
       const currentDescription = readDescription(current);
       const replace =
         currentDescription != null &&
-        canReplaceDescription(currentDescription, template, description);
+        canReplaceDescription(currentDescription, template, description, [
+          title,
+          current.title,
+        ]);
       const resolved =
         known && categoryId && categories
           ? await mapProductAttributes(admin, {

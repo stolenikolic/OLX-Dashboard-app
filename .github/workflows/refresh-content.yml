@@ -6,7 +6,7 @@ name: refresh-content
 
 on:
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "17 3,9,15,21 * * *"
   workflow_dispatch:
     inputs:
       profile_id:

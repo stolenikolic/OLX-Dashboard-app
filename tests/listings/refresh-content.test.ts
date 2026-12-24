@@ -54,3 +54,13 @@ test("na ručnom oglasu rezerva ne briše postojeću vrijednost", () => {
     { id: 2, value: "512 GB" },
   ]);
 });
+
+test("raniji sistemski opis se prepoznaje i kad su se specifikacije promijenile", () => {
+  const old = (lines: string) => `${lines}<br><br>\n${template}`;
+  const can = (text: string) => canReplaceDescription(text, template, next, ["Kabal X 2\""]);
+  assert.equal(can(old('Kabal X 2"')), true);
+  assert.equal(can(old('Kabal X 2"<br><br>\nRAM - 8 GB<br>\nBoja - Crna')), true);
+  assert.equal(can(old("• RAM: 8 GB")), true);
+  assert.equal(can(old('Kabal X 2"<br>\nZovite prije kupovine')), false);
+  assert.equal(can('Kabal X 2"<br>\nRAM - 8 GB'), false);
+});
