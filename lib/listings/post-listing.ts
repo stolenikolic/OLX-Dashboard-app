@@ -293,6 +293,8 @@ export async function postProductListing(
         was_import: pricing.wasImport,
         manual_price: existingRow?.manual_price ?? null,
         last_published_at: new Date().toISOString(),
+        // Nov oglas već ima trenutni opis i atribute; refresh-content ga preskače.
+        content_synced_at: new Date().toISOString(),
         error: null,
         updated_at: new Date().toISOString(),
       },

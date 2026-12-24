@@ -437,6 +437,7 @@ export type Database = {
           competitor_matched_title: string | null
           competitor_price: number | null
           competitor_seller_id: number | null
+          content_synced_at: string | null
           created_at: string
           error: string | null
           feed_uuid: string | null
@@ -463,6 +464,7 @@ export type Database = {
           competitor_matched_title?: string | null
           competitor_price?: number | null
           competitor_seller_id?: number | null
+          content_synced_at?: string | null
           created_at?: string
           error?: string | null
           feed_uuid?: string | null
@@ -489,6 +491,7 @@ export type Database = {
           competitor_matched_title?: string | null
           competitor_price?: number | null
           competitor_seller_id?: number | null
+          content_synced_at?: string | null
           created_at?: string
           error?: string | null
           feed_uuid?: string | null
