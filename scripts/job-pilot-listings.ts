@@ -2,11 +2,13 @@
  * Probna objava izabranih artikala i provjera šta je OLX stvarno sačuvao.
  * Služi prije uključivanja novih kategorija; is_postable se namjerno ne gleda.
  *
- * PROFILE_ID, PRODUCT_IDS (uuid, zarez), ATTRIBUTE_CATEGORY_IDS (OLX id, zarez).
+ * PROFILE_ID, PRODUCT_IDS (uuid, zarez), ATTRIBUTE_CATEGORY_IDS (OLX id, zarez),
+ * PROBE_PRODUCT_IDS: već objavljeni artikli na kojima se provjerava izmjena
+ * opisa i atributa postojećeg oglasa.
  */
 import "./_olx-guard";
 
-import { postProductListing } from "@/lib/listings/post-listing";
+import { checkExistingListing, postProductListing } from "@/lib/listings/post-listing";
 import { randomDelayMs, sleep } from "@/lib/listings/post-queue";
 import { formatOlxError } from "@/lib/olx/client";
 import { isAuthFailure, isDailyPostLimitError } from "@/lib/olx/suspension";
@@ -41,6 +43,29 @@ async function main() {
       console.log(`ATTR ${id} ${JSON.stringify(slim)}`);
     } catch (err) {
       console.log(`ATTR ${id} GREŠKA ${formatOlxError(err).slice(0, 300)}`);
+    }
+    await sleep(randomDelayMs(pacing.minMs, pacing.maxMs));
+  }
+
+  for (const productId of list(process.env.PROBE_PRODUCT_IDS)) {
+    try {
+      const { exists, olxListingId } = await checkExistingListing(admin, profileId, productId);
+      if (!exists || !olxListingId) throw new Error("nema oglasa");
+      const show = async (label: string) => {
+        const l = await client.getListing(olxListingId);
+        const { attributes, category_id, status, description, additional } = l;
+        console.log(
+          `PROBE ${label} #${olxListingId} ${JSON.stringify({ keys: Object.keys(l), status, category_id, attributes, additional, description }).slice(0, 5000)}`,
+        );
+      };
+      await show("prije");
+      const preview = await postProductListing(admin, { profileId, productId, client, dryRun: true, ignoreExisting: true });
+      if (!preview.ok || !preview.dryRun) throw new Error("nema sadržaja");
+      const { description, attributes } = preview.payload;
+      await client.updateListing(olxListingId, { description, attributes });
+      await show("poslije");
+    } catch (err) {
+      console.log(`PROBE GREŠKA ${productId} ${formatOlxError(err).slice(0, 500)}`);
     }
     await sleep(randomDelayMs(pacing.minMs, pacing.maxMs));
   }

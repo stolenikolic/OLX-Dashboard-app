@@ -14,6 +14,10 @@ on:
         description: "products.id, odvojeni zarezom"
         required: false
         default: ""
+      probe_product_ids:
+        description: "Objavljeni artikli za probu izmjene opisa i atributa"
+        required: false
+        default: ""
       attribute_category_ids:
         description: "OLX kategorije čije atribute treba ispisati"
         required: false
@@ -38,6 +42,7 @@ jobs:
         env:
           PROFILE_ID: ${{ github.event.inputs.profile_id }}
           PRODUCT_IDS: ${{ github.event.inputs.product_ids }}
+          PROBE_PRODUCT_IDS: ${{ github.event.inputs.probe_product_ids }}
           ATTRIBUTE_CATEGORY_IDS: ${{ github.event.inputs.attribute_category_ids }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

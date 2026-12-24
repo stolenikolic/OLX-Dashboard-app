@@ -24,6 +24,8 @@ export type PostListingOptions = {
   productId: string;
   client: OlxClient;
   dryRun?: boolean;
+  /** Samo uz dryRun: sadržaj i za artikal koji već ima oglas. */
+  ignoreExisting?: boolean;
   jobRunId?: string;
 };
 
@@ -169,6 +171,7 @@ export async function postProductListing(
     .maybeSingle();
 
   if (
+    !(dryRun && options.ignoreExisting) &&
     existingRow &&
     existingRow.status !== "failed" &&
     existingRow.status !== "draft"
