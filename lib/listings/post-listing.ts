@@ -1,5 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { saveListingOlxCategory } from "@/lib/listings/listing-category";
+import { resolveProductCategory } from "@/lib/listings/resolve-category";
+import { safeAttributes } from "@/lib/listings/resolve-attributes";
+import { submitListing } from "@/lib/listings/submit-listing";
 import { buildListingPayload } from "@/lib/listings/build-payload";
 import {
   fetchImageBuffer,
@@ -88,6 +92,7 @@ export async function loadProductForListing(admin: Admin, productId: string) {
       main_image_url,
       specs,
       category_id,
+      category_slug,
       categories (
         id,
         olx_category_id,
@@ -109,6 +114,11 @@ export async function loadProductForListing(admin: Admin, productId: string) {
     );
   }
 
+  const target = resolveProductCategory(data);
+  if (target.excluded || target.olxCategoryId == null) {
+    throw new Error(`Kategorija "${cat.internal_slug}" je isključena iz objave.`);
+  }
+
   if (!data.main_image_url) {
     throw new Error(`Proizvod "${data.title}" nema main_image_url.`);
   }
@@ -120,7 +130,8 @@ export async function loadProductForListing(admin: Admin, productId: string) {
     mainImageUrl: data.main_image_url,
     specs: (data.specs ?? {}) as Record<string, unknown>,
     categoryId: cat.id,
-    olxCategoryId: Number(cat.olx_category_id),
+    slug: cat.internal_slug,
+    olxCategoryId: target.olxCategoryId,
   };
 }
 
@@ -181,11 +192,7 @@ export async function postProductListing(
     throw new Error(`Profil ${profileId} nije pronađen.`);
   }
 
-  const attributes = await mapProductAttributes(
-    admin,
-    product.categoryId,
-    product.specs,
-  );
+  const attributes = await mapProductAttributes(admin, product);
 
   const pricing = await calculateProductPrice(admin, profileId, productId, {
     applyVariance: true,
@@ -203,7 +210,7 @@ export async function postProductListing(
     price: finalPrice,
     descriptionTemplate: profile.description_template,
     specs: product.specs,
-    attributes,
+    attributes: attributes.map(({ id, value }) => ({ id, value })),
   });
 
   if (dryRun) {
@@ -216,23 +223,38 @@ export async function postProductListing(
     };
   }
 
-  const created = await client.createListing(payload);
-  const olxListingId = created.id;
+  const submitted = await submitListing(client, {
+    existingListingId: existingRow?.olx_listing_id ?? null,
+    payload,
+    safeAttributes: safeAttributes(product.olxCategoryId, product),
+    onNotice: async (message, context) => {
+      console.warn(message);
+      if (!options.jobRunId) return;
+      await appendJobLog(admin, options.jobRunId, {
+        level: "warn",
+        message: `${message} (${product.title})`,
+        context: { productId, ...context },
+      });
+    },
+  });
+  const olxListingId = submitted.id;
 
   try {
-    const images = await uploadListingImageWithFallback(client, admin, {
-      listingId: olxListingId,
-      imageUrl: product.mainImageUrl,
-      profileId,
-      productId,
-      jobRunId: options.jobRunId,
-    });
-    const main = images.find((i) => i.main) ?? images[0];
-    if (main && !main.main) {
-      await client.setMainImage(olxListingId, main.id);
+    if (!submitted.hasImages) {
+      const images = await uploadListingImageWithFallback(client, admin, {
+        listingId: olxListingId,
+        imageUrl: product.mainImageUrl,
+        profileId,
+        productId,
+        jobRunId: options.jobRunId,
+      });
+      const main = images.find((i) => i.main) ?? images[0];
+      if (main && !main.main) {
+        await client.setMainImage(olxListingId, main.id);
+      }
     }
 
-    await client.publishListing(olxListingId);
+    if (!submitted.published) await submitted.publish();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await admin.from("listings").upsert(
@@ -281,6 +303,13 @@ export async function postProductListing(
       `OLX oglas #${olxListingId} objavljen, ali zapis u listings nije uspio: ${insertError?.message}`,
     );
   }
+
+  await saveListingOlxCategory(
+    admin,
+    profileId,
+    productId,
+    product.olxCategoryId,
+  );
 
   return {
     ok: true,

@@ -90,6 +90,22 @@ export async function runDeleteUnmappedWorker(
     }
 
     try {
+      // Spisak može biti stariji od posljednjeg uparivanja.
+      const { data: linked, error: linkError } = await admin
+        .from("listings")
+        .select("id")
+        .eq("profile_id", options.profileId)
+        .eq("olx_listing_id", row.olx_listing_id)
+        .limit(1);
+      if (linkError) {
+        throw new Error(`Provjera veze oglasa nije uspjela: ${linkError.message}`);
+      }
+      if (linked.length > 0) {
+        await admin.from("unmapped_listings").delete().eq("id", row.id);
+        result.skipped++;
+        continue;
+      }
+
       await client.deleteListing(row.olx_listing_id);
       const { error: delError } = await admin
         .from("unmapped_listings")

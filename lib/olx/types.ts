@@ -104,6 +104,8 @@ export type UpdateListingPayload = {
   title?: string;
   description?: string;
   available?: boolean;
+  category_id?: number;
+  attributes?: OlxListingAttribute[];
 };
 
 export type OlxListingDetail = {

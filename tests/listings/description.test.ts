@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { renderDescription } from "../../lib/listings/description";
+import { formatSpecValue, specLines } from "../../lib/listings/description-shape";
+import { SPEC_LABELS } from "../../lib/listings/spec-labels";
+
+const PROFILE = "p";
+
+test("šablon bez oznaka dobija naziv i specifikacije na početku, jednom", () => {
+  const html = renderDescription("Prodajni tekst", "Laptop X", { ram_capacity_gb: "16 GB" }, PROFILE);
+  assert.match(html, /^Laptop X<br><br>\n.*RAM.*16 GB<br><br>\nProdajni tekst$/);
+});
+
+test("šablon s oznakama određuje mjesto i nema dvostrukog bloka", () => {
+  const html = renderDescription("A {{title}} B {{specs}} C", "N", { color: "Crna" }, PROFILE);
+  assert.match(html, /^A N B .*Crna C$/);
+  assert.equal(html.match(/Crna/g)?.length, 1);
+});
+
+test("znak $ i HTML iz feeda ostaju doslovan tekst", () => {
+  const html = renderDescription("{{title}} {{specs}}", "Cijena $& $1 <b>", { material: "<script>" }, PROFILE);
+  assert.ok(html.includes("Cijena $&amp; $1 &lt;b&gt;"));
+  assert.ok(!html.includes("<script>"));
+});
+
+test("nepoznato, nula, objekti i interni ključevi ne ulaze u opis", () => {
+  for (const v of [null, "", "-", "Ne", "Ostalo", "0", "0 kom", "0 Mbps", "Nem támogat", { a: 1 }]) {
+    assert.equal(formatSpecValue(v), null, JSON.stringify(v));
+  }
+  assert.deepEqual(specLines({ __derived_x: "1", nepoznat_kljuc: "abc", hdmi: "0 kom" }), []);
+});
+
+test("vrijednosti su čitljive", () => {
+  assert.equal(formatSpecValue("4 pcs"), "4");
+  assert.equal(formatSpecValue("15.3 inch"), '15.3"');
+  assert.equal(formatSpecValue("2000 mm"), "2 m");
+  assert.equal(formatSpecValue("750watt"), "750 W");
+  assert.equal(formatSpecValue(["HDMI", "USB"]), "HDMI, USB");
+});
+
+test("Da/Ne podaci idu u jedan red, samo potvrđeni", () => {
+  assert.deepEqual(specLines({ bluetooth: "Da", nfc: "Ne", socket_am5: "Yes", socket_am4: "No" }), [
+    ["Podržani socketi", "AM5"],
+    ["Mogućnosti", "Bluetooth"],
+  ]);
+});
+
+test("ključ se u spisku pojavljuje samo jednom", () => {
+  const keys = SPEC_LABELS.map(([key]) => key);
+  assert.equal(new Set(keys).size, keys.length);
+});

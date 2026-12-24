@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { bumpListingManual } from "@/lib/listings/refresh-listings";
 import { fetchAllUserListingPrices } from "@/lib/listings/fetch-user-listings";
+import { resolveProductCategory } from "@/lib/listings/resolve-category";
 import { syncUnmappedListings } from "@/lib/listings/sync-unmapped";
 import { getPacing } from "@/lib/workers/job-pacing";
 import {
@@ -117,15 +118,12 @@ async function refreshListingPrice(
         const index = await buildCompetitorIndex(admin);
         const { data: product } = await admin
           .from("products")
-          .select("title, categories(olx_category_id)")
+          .select("title, category_slug, specs, categories(internal_slug, olx_category_id)")
           .eq("id", listing.product_id)
           .single();
 
         if (product) {
-          const olxCategoryId =
-            product.categories?.olx_category_id != null
-              ? Number(product.categories.olx_category_id)
-              : null;
+          const { olxCategoryId } = resolveProductCategory(product);
           competitorMin = findCompetitorMin(
             index,
             product.title,

@@ -446,6 +446,7 @@ export type Database = {
           last_refreshed_at: string | null
           last_score_at: string | null
           manual_price: number | null
+          olx_category_id: number | null
           olx_listing_id: number | null
           posted_price: number | null
           price_floor_applied: boolean
@@ -471,6 +472,7 @@ export type Database = {
           last_refreshed_at?: string | null
           last_score_at?: string | null
           manual_price?: number | null
+          olx_category_id?: number | null
           olx_listing_id?: number | null
           posted_price?: number | null
           price_floor_applied?: boolean
@@ -496,6 +498,7 @@ export type Database = {
           last_refreshed_at?: string | null
           last_score_at?: string | null
           manual_price?: number | null
+          olx_category_id?: number | null
           olx_listing_id?: number | null
           posted_price?: number | null
           price_floor_applied?: boolean

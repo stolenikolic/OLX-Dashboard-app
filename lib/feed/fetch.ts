@@ -3,6 +3,7 @@ import { parseFeedProducts, type FeedProduct } from "@/lib/feed/types";
 export type FetchFeedResult = {
   products: FeedProduct[];
   invalid: number;
+  invalidIds: string[];
   total: number;
 };
 
@@ -42,7 +43,7 @@ export async function fetchFeed(): Promise<FetchFeedResult> {
   }
 
   const payload: unknown = await response.json();
-  const { products, invalid } = parseFeedProducts(payload);
+  const { products, invalid, invalidIds } = parseFeedProducts(payload);
 
-  return { products, invalid, total: products.length + invalid };
+  return { products, invalid, invalidIds, total: products.length + invalid };
 }

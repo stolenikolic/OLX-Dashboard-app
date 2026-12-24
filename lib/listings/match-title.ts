@@ -19,7 +19,8 @@ export type TitleMatchProduct = {
   id: string;
   feed_uuid: string;
   title: string;
-  olxCategoryId: number | null;
+  /** Sve OLX kategorije u kojima oglas ovog artikla može stajati. */
+  olxCategoryIds: number[];
 };
 
 export type TitleIndex = Map<string, TitleMatchProduct[]>;
@@ -32,10 +33,10 @@ export function buildTitleIndex(products: TitleMatchProduct[]): {
   const byCategory = new Map<number, TitleMatchProduct[]>();
 
   for (const product of products) {
-    if (product.olxCategoryId != null) {
-      const bucket = byCategory.get(product.olxCategoryId) ?? [];
+    for (const categoryId of product.olxCategoryIds) {
+      const bucket = byCategory.get(categoryId) ?? [];
       bucket.push(product);
-      byCategory.set(product.olxCategoryId, bucket);
+      byCategory.set(categoryId, bucket);
     }
     for (const key of feedTitleKeys(product.title)) {
       const list = index.get(key) ?? [];
@@ -56,8 +57,8 @@ export function findProductForOlxListing(
   const key = olxTitleKey(olxTitle);
   const candidates = index.get(key) ?? [];
 
-  const sameCategory = candidates.filter(
-    (p) => p.olxCategoryId === olxCategoryId,
+  const sameCategory = candidates.filter((p) =>
+    p.olxCategoryIds.includes(olxCategoryId),
   );
   if (sameCategory.length >= 1) return sameCategory[0];
 

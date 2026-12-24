@@ -248,7 +248,7 @@ export function normalizeWifiStandard(s: string): string | null {
   if (!t.trim()) return null;
   if (t.includes("6e")) return "WiFi 6E";
   if (t.includes("wifi 7") || t.includes("wi-fi 7") || t.includes("/be")) {
-    return "Ostalo";
+    return "WiFi 7";
   }
   if (t.includes("wifi 6") || t.includes("wi-fi 6") || t.includes("/ax")) {
     return "WiFi 6";
@@ -352,19 +352,33 @@ export function normalizeFurnitureCm(s: string): string | null {
 }
 
 export function normalizeOlxColor(s: string): string | null {
-  const t = s.trim().toLowerCase();
+  // "Crna - Siva": OLX prima jednu boju, prva je osnovna.
+  const t = s.trim().toLowerCase().split(" - ")[0].trim();
   if (!t) return null;
-  if (t.includes("black") || t.includes("crn")) return "Crna";
-  if (t.includes("white") || t.includes("bijel") || t.includes("bel")) {
+  if (t.includes("black") || t.includes("crn") || t === "fekete") return "Crna";
+  if (
+    t.includes("white") ||
+    t.includes("bijel") ||
+    t.includes("bel") ||
+    t === "fehér"
+  ) {
     return "Bijela";
   }
-  if (t.includes("grey") || t.includes("gray") || t.includes("siv")) {
+  if (
+    t.includes("grey") ||
+    t.includes("gray") ||
+    t.includes("siv") ||
+    t.includes("grafit") ||
+    t.includes("antracit") ||
+    t.includes("titan") ||
+    t === "szürke"
+  ) {
     return "Siva";
   }
   if (t.includes("silver") || t.includes("srebr")) return "Srebrna";
-  if (t.includes("red") || t.includes("crven")) return "Crvena";
-  if (t.includes("blue") || t.includes("plav")) return "Plava";
-  if (t.includes("green") || t.includes("zelen")) return "Zelena";
+  if (t.includes("red") || t.includes("crven") || t.includes("bordo")) return "Crvena";
+  if (t.includes("blue") || t.includes("plav") || t === "teget") return "Plava";
+  if (t.includes("green") || t.includes("zelen") || t.includes("maslin")) return "Zelena";
   if (t.includes("yellow") || t.includes("žut") || t.includes("zut")) {
     return "Žuta";
   }
@@ -374,10 +388,10 @@ export function normalizeOlxColor(s: string): string | null {
   }
   if (t.includes("pink") || t.includes("roz")) return "Roza";
   if (t.includes("gold") || t.includes("zlat")) return "Zlatna";
-  if (t.includes("brown") || t.includes("smeđ") || t.includes("smed")) {
+  if (t.includes("brown") || t.includes("smeđ") || t.includes("smed") || t.includes("braon")) {
     return "Smeđa";
   }
-  if (t.includes("beige") || t.includes("bež") || t.includes("bez")) {
+  if (t.includes("beige") || t.includes("bež") || t.includes("bez") || t.includes("krem") || t.includes("pješč")) {
     return "Bež";
   }
   if (t.includes("multi") || t.includes("više") || t.includes("rgb")) {

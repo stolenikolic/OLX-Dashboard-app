@@ -125,7 +125,6 @@ export type ProductPricingRow = {
   feed_uuid: string;
   import_override: Database["public"]["Enums"]["import_override"];
   category: CategoryPricing;
-  olxCategoryId: number | null;
   offers: OfferInput[];
 };
 
@@ -144,8 +143,7 @@ export async function loadProductForPricing(
       categories (
         marza_huf,
         marza_bih,
-        import_flag,
-        olx_category_id
+        import_flag
       ),
       product_offers (
         origin,
@@ -184,8 +182,6 @@ export async function loadProductForPricing(
     feed_uuid: data.feed_uuid,
     import_override: data.import_override,
     category,
-    olxCategoryId:
-      cat?.olx_category_id != null ? Number(cat.olx_category_id) : null,
     offers,
   };
 }

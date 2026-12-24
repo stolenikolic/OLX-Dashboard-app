@@ -11,12 +11,12 @@ async function main() {
 
   try {
     console.log("Preuzimam feed…");
-    const { products, invalid, total } = await fetchFeed();
+    const { products, invalid, invalidIds, total } = await fetchFeed();
     console.log(
       `Feed: ${total} stavki (validnih ${products.length}, nevažećih ${invalid}).`,
     );
 
-    const stats = await syncFeed(admin, products, invalid);
+    const stats = await syncFeed(admin, products, invalid, invalidIds);
     const durationMs = Date.now() - startedAt;
     const summary = `Sinhronizovano ${stats.upserted} proizvoda, ${stats.offers} ponuda; uklonjeno iz feed-a ${stats.pruned}.`;
     console.log(summary);

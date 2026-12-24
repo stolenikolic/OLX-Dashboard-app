@@ -27,6 +27,11 @@ import {
 } from "@/lib/pricing/context";
 import type { PriceMode } from "@/lib/pricing";
 import { OlxApiError, type OlxClient } from "@/lib/olx/client";
+import {
+  PRODUCT_CATEGORY_SELECT,
+  resolveProductCategory,
+  type ProductCategoryRow,
+} from "@/lib/listings/resolve-category";
 import type { Database, Json } from "@/types/database";
 
 type Admin = SupabaseClient<Database>;
@@ -40,12 +45,8 @@ type ActiveListingRow = {
   last_price_sync_at: string | null;
   products: {
     id: string;
-    title: string;
     in_feed: boolean;
-    categories: {
-      olx_category_id: number | null;
-    } | null;
-  } | null;
+  } & ProductCategoryRow | null;
 };
 
 export type RefreshPricesOptions = {
@@ -110,11 +111,8 @@ const ACTIVE_LISTING_SELECT = `
   last_price_sync_at,
   products!inner (
     id,
-    title,
     in_feed,
-    categories (
-      olx_category_id
-    )
+    ${PRODUCT_CATEGORY_SELECT}
   )
 `;
 
@@ -289,10 +287,7 @@ export async function runRefreshPricesWorker(
     const title = listing.products.title;
 
     try {
-      const olxCategoryId =
-        listing.products.categories?.olx_category_id != null
-          ? Number(listing.products.categories.olx_category_id)
-          : null;
+      const { olxCategoryId } = resolveProductCategory(listing.products);
 
       const competitorMin =
         priceMode === "competitor_minus_1" && competitorIndex

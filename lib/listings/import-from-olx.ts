@@ -6,25 +6,27 @@ import {
   findProductForOlxListing,
   type TitleMatchProduct,
 } from "@/lib/listings/match-title";
+import { saveListingOlxCategory } from "@/lib/listings/listing-category";
+import {
+  PRODUCT_CATEGORY_SELECT,
+  resolveProductCategory,
+  type ProductCategoryRow,
+} from "@/lib/listings/resolve-category";
 import type { OlxClient } from "@/lib/olx/client";
 import { loadPacingForProfile } from "@/lib/workers/job-pacing";
 import type { Database } from "@/types/database";
 
 type Admin = SupabaseClient<Database>;
 
-async function getMappedOlxCategoryIds(admin: Admin): Promise<number[]> {
-  const { data, error } = await admin
-    .from("categories")
-    .select("olx_category_id")
-    .not("olx_category_id", "is", null);
-
-  if (error) {
-    throw new Error(`Učitavanje mapiranih kategorija nije uspjelo: ${error.message}`);
-  }
-
-  return (data ?? [])
-    .map((row) => Number(row.olx_category_id))
-    .filter((id) => Number.isFinite(id));
+/**
+ * Artikal iz grupe s više odredišta može imati stari oglas na rezervnom i novi
+ * na riješenom odredištu. Kategorija bez OLX ID-ja u bazi se ne uparuje.
+ */
+export function matchableOlxCategoryIds(row: ProductCategoryRow): number[] {
+  const { olxCategoryId, mapped } = resolveProductCategory(row);
+  if (!mapped) return [];
+  const ids = [olxCategoryId, Number(row.categories?.olx_category_id)];
+  return [...new Set(ids.filter((id): id is number => id != null))];
 }
 
 export type ImportFromOlxResult = {
@@ -50,10 +52,7 @@ async function loadProductsForMatching(admin: Admin): Promise<TitleMatchProduct[
         `
         id,
         feed_uuid,
-        title,
-        categories (
-          olx_category_id
-        )
+        ${PRODUCT_CATEGORY_SELECT}
       `,
       )
       .eq("in_feed", true)
@@ -66,15 +65,15 @@ async function loadProductsForMatching(admin: Admin): Promise<TitleMatchProduct[
       );
     }
 
-    const rows = data ?? [];
+    const rows = (data ?? []) as unknown as Array<
+      ProductCategoryRow & { id: string; feed_uuid: string }
+    >;
     for (const row of rows) {
       products.push({
         id: row.id,
         feed_uuid: row.feed_uuid,
         title: row.title,
-        olxCategoryId: row.categories?.olx_category_id
-          ? Number(row.categories.olx_category_id)
-          : null,
+        olxCategoryIds: matchableOlxCategoryIds(row),
       });
     }
 
@@ -132,7 +131,7 @@ export async function importListingsFromOlx(
 ): Promise<ImportFromOlxResult> {
   const products = await loadProductsForMatching(admin);
   const { index, byCategory } = buildTitleIndex(products);
-  const mappedCategories = await getMappedOlxCategoryIds(admin);
+  const mappedCategories = [...byCategory.keys()].sort((a, b) => a - b);
 
   if (mappedCategories.length === 0) {
     console.log("Nema mapiranih OLX kategorija — import preskočen.");
@@ -161,10 +160,9 @@ export async function importListingsFromOlx(
   let skipped = 0;
   let unmatched = 0;
 
-  const mappedSet = new Set(mappedCategories);
   const pendingProductIds = new Set(
     products
-      .filter((p) => p.olxCategoryId != null && mappedSet.has(p.olxCategoryId))
+      .filter((p) => p.olxCategoryIds.length > 0)
       .map((p) => p.id)
       .filter((id) => !byProduct.has(id)),
   );
@@ -190,7 +188,7 @@ export async function importListingsFromOlx(
       byCategory,
     );
 
-    if (!product || !mappedSet.has(product.olxCategoryId ?? -1)) {
+    if (!product || product.olxCategoryIds.length === 0) {
       unmatched++;
       continue;
     }
@@ -225,6 +223,7 @@ export async function importListingsFromOlx(
       continue;
     }
 
+    await saveListingOlxCategory(admin, profileId, product.id, olx.category_id);
     byProduct.set(product.id, olx.id);
     byOlxId.add(olx.id);
     pendingProductIds.delete(product.id);

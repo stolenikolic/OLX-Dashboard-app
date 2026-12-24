@@ -1,49 +1,94 @@
-import { fnv1a, sortByProfileOrder } from "@/lib/workers/profile-shuffle";
+import { isTruthyFlag } from "@/lib/listings/transform-spec";
+import {
+  SPEC_FEATURES,
+  SPEC_GROUPS,
+  SPEC_LABELS,
+} from "@/lib/listings/spec-labels";
+import { fnv1a } from "@/lib/workers/profile-shuffle";
+
+const MAX_LINES = 30;
 
 export type DescriptionShape = {
-  separator: "newline" | "blank" | "prefix";
-  prefix: "- " | "• " | "* ";
-  pairFormat: "colon" | "dash" | "eq" | "colonCap";
+  prefix: "- " | "• " | "";
+  joiner: ": " | " - ";
 };
 
 export function getDescriptionShape(profileId: string): DescriptionShape {
   const h = fnv1a(`desc-shape:${profileId}`);
-  const seps = ["newline", "blank", "prefix"] as const;
-  const prefixes = ["- ", "• ", "* "] as const;
-  const formats = ["colon", "dash", "eq", "colonCap"] as const;
   return {
-    separator: seps[h % 3]!,
-    prefix: prefixes[(h >>> 4) % 3]!,
-    pairFormat: formats[(h >>> 8) % 4]!,
+    prefix: (["- ", "• ", ""] as const)[(h >>> 4) % 3]!,
+    joiner: ([": ", " - "] as const)[(h >>> 8) % 2]!,
   };
 }
 
-function formatKey(key: string, format: DescriptionShape["pairFormat"]): string {
-  if (format !== "colonCap" || key.length === 0) return key;
-  return key.charAt(0).toUpperCase() + key.slice(1);
+export function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
-function pairJoiner(format: DescriptionShape["pairFormat"]): string {
-  if (format === "dash") return " - ";
-  if (format === "eq") return " = ";
-  return ": ";
+const UNKNOWN =
+  /^(-|ne|no|nema|n\/a|ostalo|other|nem támogat|nincs|does not .*|unknown|nepoznato|false)$/i;
+
+/** Čitljiva vrijednost za kupca, ili null kad podatak ništa ne govori. */
+export function formatSpecValue(value: unknown): string | null {
+  if (value == null) return null;
+  if (Array.isArray(value)) {
+    const parts = value.map(formatSpecValue).filter((v) => v != null);
+    return parts.length > 0 ? parts.join(", ") : null;
+  }
+  if (typeof value === "object") return null;
+
+  const s = String(value).replace(/\s+/g, " ").trim();
+  if (!s || UNKNOWN.test(s)) return null;
+  // Nula u feedu znači nepoznato ili da toga nema.
+  if (/^0+([.,]0+)?(\s*[a-zčćšžđ/²%°"]+)?$/i.test(s)) return null;
+  if (/^(da|yes|true)$/i.test(s)) return "Da";
+
+  const length = s.match(/^(\d+(?:\.\d+)?) mm$/);
+  if (length && Number(length[1]) >= 1000) {
+    return `${String(Number(length[1]) / 1000).replace(".", ",")} m`;
+  }
+  return s
+    .replace(/^(\d+(?:[.,]\d+)?)\s*(kom|pcs|page)$/i, "$1")
+    .replace(/\btűs/g, "pin")
+    .replace(/\bRózsaarany\b/gi, "Rozezlatna")
+    .replace(/^Kabel$/, "Kabl")
+    .replace(/(\d)\s*inch\b/gi, '$1"')
+    .replace(/(\d)\s*watt\b/gi, "$1 W")
+    .replace(/(\d)(GHz|MHz|MB|GB|TB|mm|bit|cd\/m²|db)$/i, "$1 $2");
 }
 
+/** Redovi specifikacija istim redom za sve; svaka oznaka samo jednom. */
+export function specLines(specs: Record<string, unknown>): Array<[string, string]> {
+  const lines = new Map<string, string>();
+  for (const [key, label] of SPEC_LABELS) {
+    const value = formatSpecValue(specs[key]);
+    if (value && !lines.has(label)) lines.set(label, value);
+  }
+
+  const present = (members: Readonly<Record<string, string>>) => [
+    ...new Set(
+      Object.entries(members)
+        .filter(([key]) => specs[key] != null && isTruthyFlag(String(specs[key])))
+        .map(([, name]) => name),
+    ),
+  ];
+  const extra: Array<[string, string]> = [
+    ...SPEC_GROUPS.map(([label, m]): [string, string] => [label, present(m).join(", ")]),
+    ["Mogućnosti", present(SPEC_FEATURES).join(", ")] as [string, string],
+  ].filter(([, value]) => value !== "");
+  return [...[...lines].slice(0, MAX_LINES - extra.length), ...extra];
+}
+
+/** HTML blok; vrijednosti iz feeda su escapovane. */
 export function renderSpecsBlock(
   specs: Record<string, unknown>,
   profileId: string,
 ): string {
-  const shape = getDescriptionShape(profileId);
-  const entries = Object.entries(specs).filter(
-    ([, v]) => v != null && String(v).trim() !== "",
-  );
-  sortByProfileOrder(entries, profileId, ([k]) => k);
-
-  const lines = entries.map(([k, v]) => {
-    const line = `${formatKey(k, shape.pairFormat)}${pairJoiner(shape.pairFormat)}${v}`;
-    return shape.separator === "prefix" ? `${shape.prefix}${line}` : line;
-  });
-
-  const joiner = shape.separator === "blank" ? "\n\n" : "\n";
-  return lines.join(joiner);
+  const { prefix, joiner } = getDescriptionShape(profileId);
+  return specLines(specs)
+    .map(([label, value]) => escapeHtml(`${prefix}${label}${joiner}${value}`))
+    .join("<br>\n");
 }

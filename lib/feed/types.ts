@@ -38,10 +38,13 @@ export type FeedProduct = z.infer<typeof FeedProductSchema>;
 export function parseFeedProducts(payload: unknown): {
   products: FeedProduct[];
   invalid: number;
+  /** ID-jevi neispravnih zapisa: artikal postoji u feedu i nije nestao. */
+  invalidIds: string[];
 } {
   const rawList = extractList(payload);
 
   const products: FeedProduct[] = [];
+  const invalidIds: string[] = [];
   let invalid = 0;
 
   for (const raw of rawList) {
@@ -50,10 +53,12 @@ export function parseFeedProducts(payload: unknown): {
       products.push(parsed.data);
     } else {
       invalid += 1;
+      const id = (raw as { id?: unknown } | null)?.id;
+      if (typeof id === "string" && id) invalidIds.push(id);
     }
   }
 
-  return { products, invalid };
+  return { products, invalid, invalidIds };
 }
 
 function extractList(payload: unknown): unknown[] {

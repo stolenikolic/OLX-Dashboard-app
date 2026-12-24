@@ -18,6 +18,11 @@ export type SyncStats = {
 };
 
 const CHUNK = 500;
+/** ID-jevi idu u URL upita, pa serija mora biti kraća. */
+const ID_CHUNK = 200;
+
+/** Ispod ovog dijela prethodnog feeda isporuka se smatra nepotpunom. */
+const MIN_FEED_RATIO = 0.8;
 
 function chunk<T>(arr: T[], size: number): T[][] {
   const out: T[][] = [];
@@ -37,8 +42,10 @@ export async function syncFeed(
   admin: Admin,
   products: FeedProduct[],
   invalid: number,
+  invalidIds: string[] = [],
 ): Promise<SyncStats> {
   const syncStartedAt = new Date().toISOString();
+  const previousCount = await countInFeed(admin);
 
   const categoriesEnsured = await ensureCategories(admin, products);
   const slugToCategoryId = await loadCategoryMap(admin);
@@ -76,18 +83,6 @@ export async function syncFeed(
       feedUuidToId.set(row.feed_uuid, row.id);
     }
 
-    const productIds = Array.from(feedUuidToId.values());
-
-    // Replace offers for this chunk to keep an exact snapshot.
-    const { error: deleteError } = await admin
-      .from("product_offers")
-      .delete()
-      .in("product_id", productIds);
-
-    if (deleteError) {
-      throw new Error(`Brisanje starih ponuda nije uspjelo: ${deleteError.message}`);
-    }
-
     const offerRows: OfferInsert[] = [];
     for (const p of part) {
       const productId = feedUuidToId.get(p.id);
@@ -114,30 +109,37 @@ export async function syncFeed(
     }
 
     if (offerRows.length > 0) {
-      const { error: insertOffersError } = await admin
+      // Prvo upis pa brisanje: prekid usred posla ne ostavlja artikal bez ponude.
+      const { error: offersError } = await admin
         .from("product_offers")
-        .insert(offerRows);
+        .upsert(offerRows, { onConflict: "product_id,origin" });
 
-      if (insertOffersError) {
-        throw new Error(
-          `Ubacivanje ponuda nije uspjelo: ${insertOffersError.message}`,
-        );
+      if (offersError) {
+        throw new Error(`Upis ponuda nije uspio: ${offersError.message}`);
       }
       offers += offerRows.length;
     }
+    await removeStaleOffers(admin, [...feedUuidToId.values()], offerRows);
   }
 
-  // Anything not refreshed in this run is no longer in the feed.
-  const { data: prunedRows, error: pruneError } = await admin
-    .from("products")
-    .update({ in_feed: false, updated_at: syncStartedAt })
-    .lt("last_seen_at", syncStartedAt)
-    .eq("in_feed", true)
-    .select("id");
-
-  if (pruneError) {
-    throw new Error(`Označavanje uklonjenih proizvoda nije uspjelo: ${pruneError.message}`);
+  for (const ids of chunk(invalidIds, ID_CHUNK)) {
+    const { error } = await admin
+      .from("products")
+      .update({ last_seen_at: syncStartedAt })
+      .in("feed_uuid", ids);
+    if (error) {
+      throw new Error(`Čuvanje neispravnih artikala nije uspjelo: ${error.message}`);
+    }
   }
+
+  const received = products.length + invalid;
+  if (received < previousCount * MIN_FEED_RATIO) {
+    throw new Error(
+      `Feed ima ${received} artikala, a prethodno ih je bilo ${previousCount}. ` +
+        "Vjerovatno je nepotpun, pa ostali artikli nisu označeni kao uklonjeni.",
+    );
+  }
+  const pruned = await markRemoved(admin, syncStartedAt);
 
   return {
     total: products.length + invalid,
@@ -145,8 +147,70 @@ export async function syncFeed(
     upserted,
     offers,
     categoriesEnsured,
-    pruned: prunedRows?.length ?? 0,
+    pruned,
   };
+}
+
+async function countInFeed(admin: Admin): Promise<number> {
+  const { count, error } = await admin
+    .from("products")
+    .select("id", { count: "exact", head: true })
+    .eq("in_feed", true);
+  if (error) {
+    throw new Error(`Brojanje proizvoda nije uspjelo: ${error.message}`);
+  }
+  return count ?? 0;
+}
+
+/** Briše samo ponude porijekla kojeg više nema u feedu. */
+async function removeStaleOffers(
+  admin: Admin,
+  productIds: string[],
+  current: OfferInsert[],
+): Promise<void> {
+  for (const origin of ["HUF", "BIH"] as const) {
+    const kept = new Set(
+      current.filter((o) => o.origin === origin).map((o) => o.product_id),
+    );
+    for (const ids of chunk(productIds.filter((id) => !kept.has(id)), ID_CHUNK)) {
+      const { error } = await admin
+        .from("product_offers")
+        .delete()
+        .eq("origin", origin)
+        .in("product_id", ids);
+      if (error) {
+        throw new Error(`Brisanje starih ponuda nije uspjelo: ${error.message}`);
+      }
+    }
+  }
+}
+
+/** Serije po ID-ju: jedan veliki UPDATE je prelazio vremensko ograničenje baze. */
+async function markRemoved(admin: Admin, syncStartedAt: string): Promise<number> {
+  let pruned = 0;
+  for (;;) {
+    const { data, error } = await admin
+      .from("products")
+      .select("id")
+      .eq("in_feed", true)
+      .lt("last_seen_at", syncStartedAt)
+      .limit(ID_CHUNK);
+    if (error) {
+      throw new Error(`Čitanje uklonjenih proizvoda nije uspjelo: ${error.message}`);
+    }
+    if (data.length === 0) return pruned;
+
+    const { error: updateError } = await admin
+      .from("products")
+      .update({ in_feed: false, updated_at: syncStartedAt })
+      .in("id", data.map((row) => row.id));
+    if (updateError) {
+      throw new Error(
+        `Označavanje uklonjenih proizvoda nije uspjelo: ${updateError.message}`,
+      );
+    }
+    pruned += data.length;
+  }
 }
 
 async function ensureCategories(

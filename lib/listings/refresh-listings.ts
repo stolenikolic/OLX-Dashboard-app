@@ -30,9 +30,27 @@ import {
 } from "@/lib/workers/profile";
 import { appendJobLog, finishJobRun, startJobRun } from "@/lib/workers/job-log";
 import { isShutdownRequested } from "@/lib/workers/shutdown";
+import {
+  PRODUCT_CATEGORY_SELECT,
+  resolveProductCategory,
+  type ProductCategoryRow,
+} from "@/lib/listings/resolve-category";
 import type { Database, Json } from "@/types/database";
 
 type Admin = SupabaseClient<Database>;
+
+type CatalogListingRow = {
+  id: string;
+  olx_listing_id: number | null;
+  status: string;
+  posted_price: number | null;
+  last_refreshed_at: string | null;
+  last_published_at: string | null;
+  product_id: string | null;
+  products:
+    | (ProductCategoryRow & { in_feed: boolean; blacklisted: boolean })
+    | null;
+};
 
 const PAGE_SIZE = 1000;
 
@@ -210,9 +228,7 @@ async function loadDbCatalog(
         products (
           in_feed,
           blacklisted,
-          categories (
-            olx_category_id
-          )
+          ${PRODUCT_CATEGORY_SELECT}
         )
       `,
       )
@@ -226,22 +242,15 @@ async function loadDbCatalog(
       throw new Error(`Učitavanje listings nije uspjelo: ${error.message}`);
     }
 
-    const rows = data ?? [];
+    const rows = (data ?? []) as unknown as CatalogListingRow[];
     for (const row of rows) {
       if (row.olx_listing_id == null) continue;
 
-      const product = row.products as
-        | {
-            in_feed: boolean;
-            blacklisted: boolean;
-            categories: { olx_category_id: number | null } | null;
-          }
-        | null
-        | undefined;
+      const product = row.products;
 
       const unmapped = row.product_id == null || product == null;
-      const categoryId = product?.categories?.olx_category_id
-        ? Number(product.categories.olx_category_id)
+      const categoryId = product
+        ? (resolveProductCategory(product).olxCategoryId ?? 0)
         : 0;
       const price = row.posted_price != null ? Number(row.posted_price) : 0;
       const refreshAvailable = isLocallyRefreshAvailable(

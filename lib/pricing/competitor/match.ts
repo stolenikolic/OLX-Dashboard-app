@@ -86,37 +86,22 @@ export async function buildCompetitorIndex(
 
 /**
  * Find lowest discounted competitor price matching our listing.
+ * Bez poznate OLX kategorije nema poređenja: isti tekst iz druge kategorije
+ * (npr. držač za slušalice) davao bi pogrešnu cijenu.
  */
 export function findCompetitorMin(
   index: CompetitorIndex,
   ourTitle: string,
   olxCategoryId: number | null,
 ): CompetitorMatchInfo | null {
-  if (!ourTitle.trim()) return null;
+  if (!ourTitle.trim() || olxCategoryId == null) return null;
 
   const ourNorm = normalizeForCategory(ourTitle, olxCategoryId);
 
-  const candidates: CompetitorIndexEntry[] = [];
-  if (olxCategoryId != null) {
-    candidates.push(...(index.get(olxCategoryId) ?? []));
-  }
-  // Also scan uncategorized bucket if present
-  if (olxCategoryId == null) {
-    for (const list of index.values()) candidates.push(...list);
-  }
-
+  const candidates = index.get(olxCategoryId) ?? [];
   let best: CompetitorMatchInfo | null = null;
 
   for (const entry of candidates) {
-    // Same category required when we have one
-    if (
-      olxCategoryId != null &&
-      entry.categoryId != null &&
-      entry.categoryId !== olxCategoryId
-    ) {
-      continue;
-    }
-
     // Samo normalizovani naslovi — bez labavog fallbacka na raw title
     // (to je ranije davalo lažne poklapanja, npr. 5700X → 7400).
     if (!matchesRule(olxCategoryId, ourNorm, entry.norm)) continue;

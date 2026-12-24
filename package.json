@@ -16,6 +16,8 @@
     "job:sync-competitor-listings": "tsx scripts/job-sync-competitor-listings.ts",
     "job:sync-conversations": "tsx scripts/job-sync-conversations.ts",
     "job:sync-messages": "tsx scripts/job-sync-messages.ts",
+    "test:listings": "tsx --test tests/listings/*.test.ts",
+    "report:readiness": "tsx --env-file=.env.local scripts/report-listing-readiness.ts",
     "job:refresh-listings": "tsx scripts/job-refresh-listings.ts",
     "job:sync-stock": "tsx scripts/job-sync-stock.ts",
     "job:delete-unmapped": "tsx scripts/job-delete-unmapped.ts",

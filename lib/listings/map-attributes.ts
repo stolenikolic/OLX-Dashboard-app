@@ -1,16 +1,21 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { CatalogAttribute } from "@/lib/listings/attribute-catalog";
+import type { ProductInput } from "@/lib/listings/product-facts";
+import {
+  resolveAttributes,
+  type MappedValueReader,
+  type ResolvedAttribute,
+} from "@/lib/listings/resolve-attributes";
 import {
   transformSpecValue,
   withDerivedSpecs,
 } from "@/lib/listings/transform-spec";
-import type { OlxListingAttribute } from "@/lib/olx/types";
 import type { Database } from "@/types/database";
 
 type Admin = SupabaseClient<Database>;
 
-type MappingRow = {
-  id: string;
+export type AttributeMappingRow = {
   spec_key: string;
   olx_attribute_id: number;
   required: boolean;
@@ -21,16 +26,74 @@ type MappingRow = {
   }>;
 };
 
+export type MapAttributesInput = ProductInput & {
+  /** Interna kategorija; za ručna mapiranja iz baze. */
+  categoryId: string;
+  /** Konačno OLX odredište artikla. */
+  olxCategoryId: number;
+};
+
+function readMappedValue(
+  row: AttributeMappingRow,
+  specs: Record<string, unknown>,
+): string | null {
+  const raw = specs[row.spec_key];
+  const feed = raw != null ? String(raw).trim() : "";
+  if (!feed) return null;
+
+  const values = new Map(
+    (row.attribute_value_mappings ?? []).map((v) => [v.feed_value, v.olx_value]),
+  );
+  const direct = values.get(feed);
+  if (direct) return direct;
+  const transformed = transformSpecValue(row.spec_key, raw);
+  if (!transformed) return null;
+  return values.get(transformed) ?? transformed;
+}
+
+/** Atributi iz snimljenog profila; tabela iz baze dopunjava ono što kod ne pokriva. */
+export function buildAttributes(
+  input: Omit<MapAttributesInput, "categoryId">,
+  mappings: AttributeMappingRow[],
+): ResolvedAttribute[] {
+  const specs = withDerivedSpecs(input.specs);
+  const reader: MappedValueReader = (attr: CatalogAttribute) => {
+    for (const row of mappings) {
+      if (row.olx_attribute_id !== attr.id) continue;
+      const value = readMappedValue(row, specs);
+      if (value) return value;
+    }
+    return null;
+  };
+
+  const resolved = resolveAttributes(input.olxCategoryId, input, reader);
+  if (resolved) return resolved;
+
+  // Odredište bez snimljenog profila: šalje se samo ono što je ručno mapirano.
+  return mappings.flatMap((row): ResolvedAttribute[] => {
+    const value = readMappedValue(row, specs);
+    const final = value ?? row.fallback_value;
+    if (!final) return [];
+    return [
+      {
+        id: row.olx_attribute_id,
+        name: row.spec_key,
+        required: row.required,
+        value: final,
+        quality: value ? "exact" : "fallback",
+      },
+    ];
+  });
+}
+
 export async function mapProductAttributes(
   admin: Admin,
-  categoryId: string,
-  specs: Record<string, unknown>,
-): Promise<OlxListingAttribute[]> {
+  input: MapAttributesInput,
+): Promise<ResolvedAttribute[]> {
   const { data, error } = await admin
     .from("attribute_mappings")
     .select(
       `
-      id,
       spec_key,
       olx_attribute_id,
       required,
@@ -41,52 +104,11 @@ export async function mapProductAttributes(
       )
     `,
     )
-    .eq("category_id", categoryId);
+    .eq("category_id", input.categoryId);
 
   if (error) {
     throw new Error(`Učitavanje attribute_mappings nije uspjelo: ${error.message}`);
   }
 
-  const mappings = (data ?? []) as MappingRow[];
-  const attributes: OlxListingAttribute[] = [];
-  const effectiveSpecs = withDerivedSpecs(specs);
-
-  for (const m of mappings) {
-    const raw = effectiveSpecs[m.spec_key];
-    const feedStr = raw != null ? String(raw).trim() : "";
-
-    const valueMap = new Map(
-      (m.attribute_value_mappings ?? []).map((v) => [v.feed_value, v.olx_value]),
-    );
-
-    let olxValue: string | null = null;
-
-    if (feedStr && valueMap.has(feedStr)) {
-      olxValue = valueMap.get(feedStr)!;
-    } else if (feedStr) {
-      const transformed = transformSpecValue(m.spec_key, raw);
-      if (transformed != null && transformed !== "") {
-        olxValue = valueMap.has(transformed)
-          ? valueMap.get(transformed)!
-          : transformed;
-      }
-    }
-
-    // Obavezni atributi uvijek imaju rezervni default ako feed/transform ne daju vrijednost.
-    if (olxValue == null || olxValue === "") {
-      if (m.fallback_value) {
-        olxValue = m.fallback_value;
-      } else if (m.required) {
-        throw new Error(
-          `Obavezan atribut "${m.spec_key}" (#${m.olx_attribute_id}) nema vrijednost u feed-u.`,
-        );
-      }
-    }
-
-    if (olxValue != null && olxValue !== "") {
-      attributes.push({ id: m.olx_attribute_id, value: olxValue });
-    }
-  }
-
-  return attributes;
+  return buildAttributes(input, (data ?? []) as AttributeMappingRow[]);
 }

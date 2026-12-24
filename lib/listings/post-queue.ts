@@ -10,9 +10,12 @@ import type { Database } from "@/types/database";
 
 type Admin = SupabaseClient<Database>;
 
+/**
+ * categories.olx_category_id ovdje samo znači da je kategorija uključena.
+ * Konačno odredište artikla određuje resolve-category.ts pri objavi.
+ */
 export type CategoryQueueItem = {
   categoryId: string;
-  olxCategoryId: number;
   slug: string;
   priority: number;
 };
@@ -45,7 +48,6 @@ export async function getPostingCategoryQueue(
       if (!cat?.olx_category_id || !cat.is_postable) return null;
       return {
         categoryId: cat.id,
-        olxCategoryId: Number(cat.olx_category_id),
         slug: cat.internal_slug,
         priority: row.priority,
       };
@@ -56,7 +58,7 @@ export async function getPostingCategoryQueue(
 
   const { data: mapped, error } = await admin
     .from("categories")
-    .select("id, internal_slug, olx_category_id")
+    .select("id, internal_slug")
     .not("olx_category_id", "is", null)
     .eq("is_postable", true)
     .order("internal_slug");
@@ -67,7 +69,6 @@ export async function getPostingCategoryQueue(
 
   return (mapped ?? []).map((cat, index) => ({
     categoryId: cat.id,
-    olxCategoryId: Number(cat.olx_category_id),
     slug: cat.internal_slug,
     priority: index,
   }));

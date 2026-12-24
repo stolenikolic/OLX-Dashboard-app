@@ -45,10 +45,10 @@ async function main() {
 
     const { data: cat, error: catErr } = await admin
       .from("categories")
-      .select("id, internal_slug, is_postable")
+      .select("id, internal_slug, olx_category_id, is_postable")
       .eq("internal_slug", slug)
       .single();
-    if (catErr || !cat) {
+    if (catErr || !cat?.olx_category_id) {
       console.log(`skip ${slug}: no category`);
       continue;
     }
@@ -61,9 +61,17 @@ async function main() {
       .limit(2);
 
     const samples = products ?? [];
+    const target = {
+      categoryId: cat.id,
+      slug,
+      olxCategoryId: Number(cat.olx_category_id),
+    };
     // Also test empty specs
-    const emptySpecs: Record<string, unknown> = {};
-    const attrsEmpty = await mapProductAttributes(admin, cat.id, emptySpecs);
+    const attrsEmpty = await mapProductAttributes(admin, {
+      ...target,
+      title: "",
+      specs: {},
+    });
     console.log(
       `${slug} (empty specs): ${attrsEmpty.length} attrs → ${JSON.stringify(attrsEmpty)}`,
     );
@@ -81,7 +89,11 @@ async function main() {
 
     for (const p of samples) {
       const specs = (p.specs ?? {}) as Record<string, unknown>;
-      const attrs = await mapProductAttributes(admin, cat.id, specs);
+      const attrs = await mapProductAttributes(admin, {
+        ...target,
+        title: p.title,
+        specs,
+      });
       console.log(
         `  ${slug} sample "${p.title.slice(0, 40)}…": ${attrs.length} attrs`,
       );

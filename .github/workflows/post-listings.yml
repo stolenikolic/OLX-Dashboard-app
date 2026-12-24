@@ -22,6 +22,10 @@ on:
         description: 'Preskoči OLX import ("true" / "false")'
         required: false
         default: ""
+      max_posts:
+        description: "Najviše oglasa u ovom pokretanju (prazno = bez granice)"
+        required: false
+        default: ""
       dry_run:
         description: '"true" = dry-run'
         required: false
@@ -75,6 +79,7 @@ jobs:
           PROFILE_ID: ${{ matrix.profile.id }}
           CATEGORY_ID: ${{ github.event.inputs.category_id }}
           SKIP_IMPORT: ${{ github.event.inputs.skip_import }}
+          POST_LISTINGS_MAX_PER_RUN: ${{ github.event.inputs.max_posts }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |

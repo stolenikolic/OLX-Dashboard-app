@@ -133,7 +133,6 @@ async function resolveCategories(
     categories: [
       {
         categoryId: cat.id,
-        olxCategoryId: Number(cat.olx_category_id),
         slug: cat.internal_slug,
         priority: priority?.priority ?? 0,
       },
